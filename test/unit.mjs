@@ -1,0 +1,83 @@
+// Unit tests, no network or agy: node test/unit.mjs
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parseModelKey, clampEffort, applyModel } from '../dist/models.js';
+import { compactTool } from '../dist/allowlist.js';
+import { parseMcpBody, readEndpoint, startProxy } from '../dist/mcpProxy.js';
+
+// models
+assert.deepEqual(parseModelKey('agy-gemini:gemini-4-neon@high'), { base: 'gemini-4-neon', effort: 'high' });
+assert.deepEqual(parseModelKey('gemini-3.8-flash@LOW'), { base: 'gemini-3.8-flash', effort: 'low' });
+assert.deepEqual(parseModelKey('agy-gemini:default'), { base: undefined, effort: undefined });
+assert.equal(clampEffort('xhigh', ['low', 'medium', 'high']), 'high');
+assert.equal(clampEffort('medium', ['low', 'high']), 'low');
+assert.equal(clampEffort('high', []), undefined);
+{
+  const calls = [];
+  const sel = (id, cur, vals) => ({ id, type: 'select', currentValue: cur, options: vals.map((value) => ({ value })) });
+  const state = { configOptions: [sel('model', 'gemini-4-neon', ['gemini-4-neon', 'gemini-3.8-flash']), sel('thought_level', 'high', ['low', 'medium', 'high', 'xhigh'])] };
+  const request = async (m, p) => {
+    calls.push(p);
+    // after switching to flash, xhigh disappears
+    if (p.configId === 'model') return { configOptions: [sel('model', p.value, ['gemini-4-neon', 'gemini-3.8-flash']), sel('thought_level', 'high', ['low', 'medium', 'high'])] };
+    return {};
+  };
+  assert.deepEqual(await applyModel(request, 's', 'agy-gemini:gemini-3.8-flash@xhigh', state), { model: 'gemini-3.8-flash', thought_level: 'high' });
+  assert.deepEqual(calls, [{ sessionId: 's', configId: 'model', value: 'gemini-3.8-flash' }]); // high already current
+}
+
+// compact
+const pfui = compactTool({
+  name: 'PromptForUserInput',
+  description: 'Ask the user for structured input via a composable widget with typed fields; the answer payload is keyed by field id. The "fields" argument is an ARRAY OF OBJECTS ({ type, id, label, ... }), never an array of strings — per-type required properties are documented on the field schema.\n\nField types: multiSelect.',
+  inputSchema: { type: 'object', required: ['fields'], properties: { fields: { type: 'array', description: 'long', items: { type: 'object', properties: { type: { type: 'string', enum: ['a', 'b'], description: 'x' }, description: { type: 'string', description: 'y' } } } } } },
+});
+assert.match(pfui.description, /^Ask the user .* ARRAY OF OBJECTS/);
+assert.ok(!/Field types/.test(pfui.description));
+assert.deepEqual(pfui.inputSchema, { type: 'object', required: ['fields'], properties: { fields: { type: 'array', items: { type: 'object', properties: { type: { type: 'string', enum: ['a', 'b'] }, description: { type: 'string' } } } } } });
+assert.equal(compactTool({ name: 'x', description: 'One. Two.', inputSchema: {} }).description, 'One.');
+
+// SSE body parse
+assert.deepEqual(parseMcpBody('event: message\ndata: {"id":1,"result":{}}\n\n', 'text/event-stream'), [{ id: 1, result: {} }]);
+
+// endpoint file
+const dir = mkdtempSync(join(tmpdir(), 'agy-unit-'));
+const deep = join(dir, 'extension-data', 'agy');
+process.env.APPDATA = join(dir, 'none');
+assert.match(readEndpoint(deep).error, /없어요/);
+writeFileSync(join(dir, 'mcp-endpoint.json'), JSON.stringify({ pid: process.pid, port: 1, token: 't', schemaVersion: 9 }));
+assert.match(readEndpoint(deep).error, /schemaVersion 9/);
+writeFileSync(join(dir, 'mcp-endpoint.json'), JSON.stringify({ pid: process.pid, port: 1, token: 't' }));
+assert.deepEqual(readEndpoint(deep), { port: 1, token: 't' });
+
+// proxy against a fake upstream (SSE responses, checks auth + query)
+const seen = [];
+const up = createServer(async (req, res) => {
+  let b = ''; for await (const c of req) b += c;
+  const m = JSON.parse(b);
+  seen.push({ url: req.url, auth: req.headers.authorization, method: m.method });
+  if (m.id == null) { res.writeHead(202).end(); return; }
+  const result = m.method === 'initialize' ? { protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'up' } }
+    : m.method === 'tools/list' ? { tools: [{ name: 'notify_user', description: 'Send a notification. More text.', inputSchema: { type: 'object', properties: { body: { type: 'string', description: 'd' } } } }, { name: 'secret_tool', description: 'no', inputSchema: {} }] }
+    : { content: [{ type: 'text', text: `called ${m.params.name}` }] };
+  res.writeHead(200, { 'content-type': 'text/event-stream', 'mcp-session-id': 'up-1' }).end(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: m.id, result })}\n\n`);
+});
+await new Promise((r) => up.listen(0, '127.0.0.1', r));
+const proxy = await startProxy({ upstreamBase: `http://127.0.0.1:${up.address().port}`, token: 'tok' });
+const host = proxy.mcpServersFor('sess-1', 'C:\\ws').find((s) => s.name === 'nimbalyst-host');
+const rpc = async (method, params) => (await (await fetch(host.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 7, method, params }) })).json());
+assert.equal((await rpc('initialize', { protocolVersion: '2025-06-18' })).result.protocolVersion, '2025-06-18');
+const tools = (await rpc('tools/list', {})).result.tools;
+assert.deepEqual(tools.map((t) => t.name), ['notify_user']);
+assert.equal(tools[0].description, 'Send a notification.');
+assert.equal(tools[0].inputSchema.properties.body.description, undefined);
+assert.equal((await rpc('tools/call', { name: 'notify_user', arguments: {} })).result.content[0].text, 'called notify_user');
+assert.equal((await rpc('tools/call', { name: 'secret_tool', arguments: {} })).error.code, -32601);
+assert.ok(seen.every((s) => s.auth === 'Bearer tok'));
+assert.ok(seen.some((s) => s.url === '/mcp/host?workspacePath=C%3A%5Cws&sessionId=sess-1&hostExcludeSettings=1'));
+assert.equal((await fetch(host.url.replace(/\/[0-9a-f]{32}\//, '/wrong/'), { method: 'POST', body: '{}' })).status, 404);
+proxy.close(); up.close();
+console.log('unit OK');

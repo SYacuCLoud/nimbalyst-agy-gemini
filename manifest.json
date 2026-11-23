@@ -1,7 +1,7 @@
 {
   "id": "agy-gemini",
   "name": "Gemini (agy ACP)",
-  "version": "0.0.1",
+  "version": "0.2.0",
   "description": "Runs the Antigravity CLI (agy acp) as a Gemini agent with web search.",
   "author": "SYacuCLoud",
   "main": "dist/index.js",
@@ -16,7 +16,47 @@
         "backendModuleId": "agy-acp",
         "modelDiscovery": "static",
         "models": [
-          { "id": "agy-gemini:default", "name": "Gemini (agy)", "default": true }
+          {
+            "id": "agy-gemini:gemini-4-neon@high",
+            "name": "Gemini 4 Neon (High)",
+            "default": true
+          },
+          {
+            "id": "agy-gemini:gemini-4-neon@low",
+            "name": "Gemini 4 Neon (Low)"
+          },
+          {
+            "id": "agy-gemini:gemini-4-carbon@high",
+            "name": "Gemini 4 Carbon (High)"
+          },
+          {
+            "id": "agy-gemini:gemini-4-carbon@low",
+            "name": "Gemini 4 Carbon (Low)"
+          },
+          {
+            "id": "agy-gemini:gemini-4-argon@high",
+            "name": "Gemini 4 Argon (High)"
+          },
+          {
+            "id": "agy-gemini:gemini-4-argon@low",
+            "name": "Gemini 4 Argon (Low)"
+          },
+          {
+            "id": "agy-gemini:gemini-4-hydrogen@high",
+            "name": "Gemini 4 Hydrogen (High)"
+          },
+          {
+            "id": "agy-gemini:gemini-4-hydrogen@low",
+            "name": "Gemini 4 Hydrogen (Low)"
+          },
+          {
+            "id": "agy-gemini:gemini-3.8-flash@high",
+            "name": "Gemini 3.8 Flash (High)"
+          },
+          {
+            "id": "agy-gemini:gemini-3.8-flash@low",
+            "name": "Gemini 3.8 Flash (Low)"
+          }
         ],
         "supportsResume": true,
         "supportsForking": false,
@@ -28,7 +68,10 @@
         "id": "agy-acp",
         "entry": "dist/agent.js",
         "runtime": "utility-process",
-        "permissions": ["nimbalyst-database-write", "workspace-files"],
+        "permissions": [
+          "nimbalyst-database-write",
+          "workspace-files"
+        ],
         "enablement": {
           "default": "disabled",
           "promptOn": "firstUse",

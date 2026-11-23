@@ -11,8 +11,8 @@ export const AGY = [join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 
  * onRequest(method, params) answers agent->client requests (e.g. session/request_permission).
  * listeners: acpSessionId -> fn(update) for session/update notifications.
  */
-export function createAcp({ cwd, log, onRequest }) {
-  const proc = spawn(AGY, ['acp'], { cwd, windowsHide: true });
+export function createAcp({ cwd, log, onRequest, logFile }) {
+  const proc = spawn(AGY, ['acp', ...(logFile ? ['--cli_log_file', logFile] : [])], { cwd, windowsHide: true });
   const pending = new Map();
   const listeners = new Map();
   let buf = '', seq = 0, dead = null;

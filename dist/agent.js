@@ -3,6 +3,8 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createAcp } from './acp.js';
+import { applyModel } from './models.js';
+import { readEndpoint, startProxy } from './mcpProxy.js';
 
 const READ_KINDS = new Set(['read', 'search', 'fetch', 'think']);
 // Last sentence of buildDevAgentSystemPrompt (runtime/src/ai/prompt.ts); the session directive follows it.
@@ -49,34 +51,64 @@ export async function activate(ctx) {
   }
 
   let acp = null;
-  const sessions = new Map(); // nimbalyst sessionId -> { acpId, preambleSent }
+  const sessions = new Map(); // nimbalyst sessionId -> { acpId, preambleSent, configOptions, notice }
   async function getAcp(cwd) {
-    if (!acp || acp.isDead()) { acp = createAcp({ cwd, log, onRequest }); sessions.clear(); }
+    if (!acp || acp.isDead()) { acp = createAcp({ cwd, log, onRequest, logFile: join(dataDir, 'agy-acp.log') }); sessions.clear(); }
     await acp.ready;
     return acp;
   }
 
+  // Nimbalyst tools via the allowlist proxy. The endpoint file is re-read at every session start
+  // because its token changes per Nimbalyst launch; without it the session runs without Nimbalyst tools.
+  let proxy = null, proxyKey = null;
+  async function mcpServersFor(sessionId, workspacePath) {
+    const ep = readEndpoint(dataDir);
+    if (ep.error) { proxy?.close(); proxy = proxyKey = null; return { servers: [], notice: `님블 도구 없이 진행해요: ${ep.error}` }; }
+    const key = `${ep.port}|${ep.token}`;
+    if (proxyKey !== key) {
+      proxy?.close();
+      proxy = await startProxy({ upstreamBase: `http://127.0.0.1:${ep.port}`, token: ep.token, log });
+      proxyKey = key;
+    }
+    return { servers: proxy.mcpServersFor(sessionId, workspacePath) };
+  }
+
+  // Panel-only backend tool: the renderer half calls it when the user presses stop, because the host's
+  // cancel never reaches extension providers (ProviderFactory.getProvider misses the extension-agent key).
+  try {
+    await ctx.services.registerMcpTools?.([{
+      name: 'cancel_turn', description: 'Cancel the running agy turn of a session.', panelOnly: true,
+      inputSchema: { type: 'object', properties: { sessionId: { type: 'string' } }, required: ['sessionId'] },
+    }]);
+  } catch (e) { log.warn?.('[agy-acp] registerMcpTools(cancel_turn) failed; stop button will not cancel agy', e?.message); }
+
   const methods = {
-    async createSession({ sessionId, workspacePath }) {
+    async createSession({ sessionId, workspacePath, model }) {
       // Called every turn by the bridge; reuse the live agy session so the conversation continues.
       const a = await getAcp(workspacePath);
-      if (sessions.has(sessionId)) return;
-      const stored = sessionStore.read()[sessionId];
-      if (stored) {
-        try {
-          // session/load replays history as session/update; no listener is registered, so it is dropped.
-          await a.request('session/load', { sessionId: stored, cwd: workspacePath, mcpServers: [] });
-          sessions.set(sessionId, { acpId: stored, preambleSent: true });
-          return;
-        } catch (e) { log.warn?.('[agy-acp] session/load failed, starting new', e?.message); }
+      let s = sessions.get(sessionId);
+      if (!s) {
+        const { servers, notice } = await mcpServersFor(sessionId, workspacePath);
+        const stored = sessionStore.read()[sessionId];
+        if (stored) {
+          try {
+            // session/load replays history as session/update; no listener is registered, so it is dropped.
+            const r = await a.request('session/load', { sessionId: stored, cwd: workspacePath, mcpServers: servers });
+            s = { acpId: stored, preambleSent: true, configOptions: r?.configOptions, notice };
+          } catch (e) { log.warn?.('[agy-acp] session/load failed, starting new', e?.message); }
+        }
+        if (!s) {
+          const r = await a.request('session/new', { cwd: workspacePath, mcpServers: servers });
+          s = { acpId: r.sessionId, preambleSent: false, configOptions: r.configOptions, notice };
+          sessionStore.write({ ...sessionStore.read(), [sessionId]: r.sessionId });
+        }
+        sessions.set(sessionId, s);
       }
-      const r = await a.request('session/new', { cwd: workspacePath, mcpServers: [] });
-      sessions.set(sessionId, { acpId: r.sessionId, preambleSent: false });
-      sessionStore.write({ ...sessionStore.read(), [sessionId]: r.sessionId });
+      if (model) s.applied = await applyModel(a.request, s.acpId, model, s, log);
     },
 
-    async *sendMessage({ sessionId, message, workspacePath, systemPrompt, tools }, call) {
-      await methods.createSession({ sessionId, workspacePath });
+    async *sendMessage({ sessionId, message, workspacePath, systemPrompt, tools, model }, call) {
+      if (!sessions.has(sessionId)) await methods.createSession({ sessionId, workspacePath, model });
       const s = sessions.get(sessionId);
       const a = await getAcp(workspacePath);
       await logRaw(sessionId, 'inbound', { prompt: message }, { role: 'user' });
@@ -91,6 +123,9 @@ export async function activate(ctx) {
       const push = (x) => { queue.push(x); wake?.(); };
       const tools_ = new Map();
       let text = '', textBuf = '', thoughtBuf = '';
+      if (s.notice) { text = textBuf = `(${s.notice})
+
+`; push({ type: 'text', content: text }); s.notice = null; }
       const flush = () => {
         if (thoughtBuf.trim()) logRaw(sessionId, 'outbound', { type: 'assistant', message: { content: [{ type: 'thinking', thinking: thoughtBuf }] } }, { role: 'assistant' });
         if (textBuf.trim()) logRaw(sessionId, 'outbound', { type: 'assistant', message: { content: [{ type: 'text', text: textBuf }] } }, { role: 'assistant' });
@@ -151,6 +186,8 @@ export async function activate(ctx) {
     },
 
     async destroy({ sessionId }) { sessions.delete(sessionId); },
+
+    async cancel_turn({ sessionId }) { await methods.abort({ sessionId }); return { ok: true }; },
   };
   return { methods };
 }
