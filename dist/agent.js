@@ -11,6 +11,19 @@ const READ_KINDS = new Set(['read', 'search', 'fetch', 'think']);
 // Last sentence of buildDevAgentSystemPrompt (runtime/src/ai/prompt.ts); the session directive follows it.
 const DEV_PROMPT_END = 'do not claim to be a different model than you are.';
 
+// agy reports Windows paths as `/C:/...` in completed updates.
+export const normPath = (p) => String(p).replace(/^\/([A-Za-z]:[\/])/, '$1');
+
+/** Full-file diffs from a completed ACP edit -> Nimbalyst edit-history chunks (baseline, then result). */
+export function editSnapshotChunks(toolUseId, content) {
+  const diffs = (content ?? []).filter((c) => c?.type === 'diff' && c.path && typeof c.newText === 'string');
+  if (!diffs.length) return [];
+  return [
+    { type: 'pre_edit_snapshot', preEditSnapshot: { toolUseId, authoritative: true, entries: diffs.map((d) => ({ path: normPath(d.path), content: d.oldText ?? '', kind: d.oldText == null ? 'add' : 'update' })) } },
+    { type: 'post_edit_snapshot', postEditSnapshot: { toolUseId, entries: diffs.map((d) => ({ path: normPath(d.path), content: d.newText })) } },
+  ];
+}
+
 const textOf = (c) => (Array.isArray(c) ? c : [c]).map((x) => x?.content?.text ?? x?.text ?? '').join('');
 
 /** The host hands every extension a tool-loop prompt; keep only what agy can use. */
@@ -167,6 +180,7 @@ export async function activate(ctx) {
             const result = u.rawOutput ?? textOf(u.content ?? []);
             logRaw(sessionId, 'outbound', { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: tc.id, content: typeof result === 'string' ? result : JSON.stringify(result), is_error: u.status === 'failed' }] } }, { role: 'tool' });
             push({ type: 'tool_call', toolCall: { ...tc, result } });
+            if (u.status === 'completed') for (const c of editSnapshotChunks(tc.id, u.content)) push(c);
             break;
           }
         }

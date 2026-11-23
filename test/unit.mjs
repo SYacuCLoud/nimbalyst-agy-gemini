@@ -94,3 +94,13 @@ const u = summarize({ userStatus: { planStatus: { planInfo: { planName: 'Pro', m
 assert.equal(u.plan, 'Pro'); assert.equal(u.lowest, 0.4); assert.equal(u.models.length, 3);
 assert.deepEqual(u.promptCredits, { available: 500, monthly: 50000 });
 console.log('usage unit OK');
+
+// edit snapshots
+const { editSnapshotChunks, normPath } = await import('../dist/agent.js');
+assert.equal(normPath('/C:/a/b.txt'), 'C:/a/b.txt');
+assert.equal(normPath('C:\a\b.txt'), 'C:\a\b.txt');
+const [pre, post] = editSnapshotChunks('t1', [{ type: 'diff', path: '/C:/x/new.txt', newText: 'hello' }, { type: 'diff', path: '/C:/x/a.txt', oldText: 'a', newText: 'b' }]);
+assert.deepEqual(pre.preEditSnapshot.entries, [{ path: 'C:/x/new.txt', content: '', kind: 'add' }, { path: 'C:/x/a.txt', content: 'a', kind: 'update' }]);
+assert.deepEqual(post.postEditSnapshot.entries, [{ path: 'C:/x/new.txt', content: 'hello' }, { path: 'C:/x/a.txt', content: 'b' }]);
+assert.deepEqual(editSnapshotChunks('t2', [{ type: 'content' }]), []);
+console.log('snapshot unit OK');
