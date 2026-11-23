@@ -81,3 +81,16 @@ assert.ok(seen.some((s) => s.url === '/mcp/host?workspacePath=C%3A%5Cws&sessionI
 assert.equal((await fetch(host.url.replace(/\/[0-9a-f]{32}\//, '/wrong/'), { method: 'POST', body: '{}' })).status, 404);
 proxy.close(); up.close();
 console.log('unit OK');
+
+// usage
+const { portFromLog, summarize } = await import('../dist/usage.js');
+assert.equal(portFromLog('x Language server listening on random port at 1111 for HTTPS\ny Language server listening on random port at 2222 for HTTPS'), 2222);
+assert.equal(portFromLog('nothing'), null);
+const u = summarize({ userStatus: { planStatus: { planInfo: { planName: 'Pro', monthlyPromptCredits: 50000 }, availablePromptCredits: 500 }, cascadeModelConfigData: { clientModelConfigs: [
+  { label: 'Gemini 4 Neon (High)', quotaInfo: { remainingFraction: 0.9, resetTime: 'r' } },
+  { label: 'Gemini 3.8 Flash (Low)', quotaInfo: { remainingFraction: 0.4 } },
+  { label: 'Claude Opus 5.5 (High)', quotaInfo: { remainingFraction: 0.1 } },
+  { label: 'No quota' }] } } });
+assert.equal(u.plan, 'Pro'); assert.equal(u.lowest, 0.4); assert.equal(u.models.length, 3);
+assert.deepEqual(u.promptCredits, { available: 500, monthly: 50000 });
+console.log('usage unit OK');

@@ -1,7 +1,7 @@
 {
   "id": "agy-gemini",
   "name": "Gemini (agy ACP)",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "description": "Runs the Antigravity CLI (agy acp) as a Gemini agent with web search.",
   "author": "SYacuCLoud",
   "main": "dist/index.js",
@@ -60,7 +60,8 @@
         ],
         "supportsResume": true,
         "supportsForking": false,
-        "icon": "gemini"
+        "icon": "gemini",
+        "settingsPanelComponent": "AgySettings"
       }
     ],
     "backendModules": [
@@ -70,13 +71,24 @@
         "runtime": "utility-process",
         "permissions": [
           "nimbalyst-database-write",
-          "workspace-files"
+          "workspace-files",
+          "mcp-server-register"
         ],
         "enablement": {
           "default": "disabled",
           "promptOn": "firstUse",
           "purpose": "Runs the Antigravity CLI (agy acp) as a Gemini agent with web search and MCP."
         }
+      }
+    ],
+    "panels": [
+      {
+        "id": "usage",
+        "title": "Gemini (agy) 사용량",
+        "icon": "speed",
+        "placement": "sidebar",
+        "component": "UsagePanel",
+        "tooltip": "Antigravity 크레딧과 Gemini 모델별 남은 양"
       }
     ]
   }

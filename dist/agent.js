@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createAcp } from './acp.js';
 import { applyModel } from './models.js';
 import { readEndpoint, startProxy } from './mcpProxy.js';
+import { getUsage } from './usage.js';
 
 const READ_KINDS = new Set(['read', 'search', 'fetch', 'think']);
 // Last sentence of buildDevAgentSystemPrompt (runtime/src/ai/prompt.ts); the session directive follows it.
@@ -53,7 +54,7 @@ export async function activate(ctx) {
   let acp = null;
   const sessions = new Map(); // nimbalyst sessionId -> { acpId, preambleSent, configOptions, notice }
   async function getAcp(cwd) {
-    if (!acp || acp.isDead()) { acp = createAcp({ cwd, log, onRequest, logFile: join(dataDir, 'agy-acp.log') }); sessions.clear(); }
+    if (!acp || acp.isDead()) { acp = createAcp({ cwd, log, onRequest, logFile }); sessions.clear(); }
     await acp.ready;
     return acp;
   }
@@ -73,14 +74,26 @@ export async function activate(ctx) {
     return { servers: proxy.mcpServersFor(sessionId, workspacePath) };
   }
 
-  // Panel-only backend tool: the renderer half calls it when the user presses stop, because the host's
-  // cancel never reaches extension providers (ProviderFactory.getProvider misses the extension-agent key).
+  // Panel-only backend tools for the renderer half. cancel_turn exists because the host's stop button
+  // never reaches extension providers (ProviderFactory.getProvider misses the extension-agent key).
+  const obj = (properties = {}, required = []) => ({ type: 'object', properties, required });
   try {
-    await ctx.services.registerMcpTools?.([{
-      name: 'cancel_turn', description: 'Cancel the running agy turn of a session.', panelOnly: true,
-      inputSchema: { type: 'object', properties: { sessionId: { type: 'string' } }, required: ['sessionId'] },
-    }]);
-  } catch (e) { log.warn?.('[agy-acp] registerMcpTools(cancel_turn) failed; stop button will not cancel agy', e?.message); }
+    await ctx.services.registerMcpTools?.([
+      { name: 'cancel_turn', description: 'Cancel the running agy turn of a session.', panelOnly: true, inputSchema: obj({ sessionId: { type: 'string' } }, ['sessionId']) },
+      { name: 'get_usage', description: 'Gemini quota and credits.', panelOnly: true, inputSchema: obj() },
+      { name: 'get_settings', description: 'Extension settings.', panelOnly: true, inputSchema: obj() },
+      { name: 'set_settings', description: 'Update extension settings.', panelOnly: true, inputSchema: obj({ permissionRule: { type: 'string', enum: ['allow-all', 'read-only'] } }) },
+    ]);
+  } catch (e) { log.warn?.('[agy-acp] registerMcpTools failed; stop button, usage panel and settings will not work', e?.message); }
+
+  const logFile = join(dataDir, 'agy-acp.log');
+  async function refreshUsage() {
+    const u = await getUsage(logFile);
+    const pct = u.lowest == null ? null : Math.round(u.lowest * 100);
+    await ctx.services.panels?.setGutterBadge('usage', pct, { tone: pct != null && pct < 20 ? 'warning' : 'default' })
+      .catch((e) => log.warn?.('[agy-acp] setGutterBadge failed', e?.message));
+    return u;
+  }
 
   const methods = {
     async createSession({ sessionId, workspacePath, model }) {
@@ -173,6 +186,7 @@ export async function activate(ctx) {
         if (error) { yield { type: 'error', error: error.message }; return; }
         const final = text.trim() ? text : stopReason === 'cancelled' ? '(cancelled)' : '(no model response)';
         if (!text.trim()) await logRaw(sessionId, 'outbound', { type: 'assistant', message: { content: [{ type: 'text', text: final }] } }, { role: 'assistant' });
+        refreshUsage().catch((e) => log.debug?.('[agy-acp] usage refresh failed', e?.message));
         yield { type: 'complete', content: final, isComplete: true };
       } finally {
         a.listeners.delete(s.acpId);
@@ -188,6 +202,17 @@ export async function activate(ctx) {
     async destroy({ sessionId }) { sessions.delete(sessionId); },
 
     async cancel_turn({ sessionId }) { await methods.abort({ sessionId }); return { ok: true }; },
+    async get_usage() {
+      if (!acp || acp.isDead()) await getAcp(rc.workspacePath); // the language server starts with agy
+      return refreshUsage();
+    },
+    async get_settings() { return { permissionRule: 'allow-all', ...settings.read() }; },
+    async set_settings(patch) {
+      const next = { ...settings.read() };
+      if (['allow-all', 'read-only'].includes(patch?.permissionRule)) next.permissionRule = patch.permissionRule;
+      settings.write(next);
+      return next;
+    },
   };
   return { methods };
 }
