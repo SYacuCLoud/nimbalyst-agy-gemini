@@ -5,7 +5,7 @@ const EXT = 'agy-gemini';
 // Provider id the host already maps to the Gemini icon (ProviderIcons.tsx), so no core change is needed.
 const PROVIDER = 'antigravity-gemini';
 // Same ids as manifest.json (the renderer bundle cannot import the manifest).
-const MODEL_IDS = ["antigravity-gemini:gemini-4-neon@high", "antigravity-gemini:gemini-4-neon@medium", "antigravity-gemini:gemini-4-neon@low", "antigravity-gemini:gemini-4-carbon@high", "antigravity-gemini:gemini-4-carbon@medium", "antigravity-gemini:gemini-4-carbon@low", "antigravity-gemini:gemini-4-argon@high", "antigravity-gemini:gemini-4-argon@medium", "antigravity-gemini:gemini-4-argon@low", "antigravity-gemini:gemini-4-hydrogen@high", "antigravity-gemini:gemini-4-hydrogen@medium", "antigravity-gemini:gemini-4-hydrogen@low", "antigravity-gemini:gemini-3.8-flash@high", "antigravity-gemini:gemini-3.8-flash@medium", "antigravity-gemini:gemini-3.8-flash@low"];
+const MODEL_IDS = ["antigravity-gemini:gemini-4-neon@high","antigravity-gemini:gemini-4-neon@medium","antigravity-gemini:gemini-4-neon@low","antigravity-gemini:gemini-4-carbon@high","antigravity-gemini:gemini-4-carbon@medium","antigravity-gemini:gemini-4-carbon@low","antigravity-gemini:gemini-4-argon@high","antigravity-gemini:gemini-4-argon@medium","antigravity-gemini:gemini-4-argon@low","antigravity-gemini:gemini-4-hydrogen@high","antigravity-gemini:gemini-4-hydrogen@medium","antigravity-gemini:gemini-4-hydrogen@low","antigravity-gemini:gemini-3.8-flash@high","antigravity-gemini:gemini-3.8-flash@medium","antigravity-gemini:gemini-3.8-flash@low","antigravity-gemini:gemini-pro-orchestrator-neon","antigravity-gemini:gemini-pro-orchestrator","antigravity-gemini:gemini-pro-orchestrator-argon","antigravity-gemini:claude-opus-5-5@high","antigravity-gemini:claude-opus-5-5@medium","antigravity-gemini:claude-opus-5-5@low","antigravity-gemini:claude-sonnet-5-5@high","antigravity-gemini:claude-sonnet-5-5@medium","antigravity-gemini:claude-sonnet-5-5@low","antigravity-gemini:gpt-oss-120b-medium"];
 
 const api = () => globalThis.window?.electronAPI;
 const callTool = (name, args = {}, workspacePath) =>
@@ -99,7 +99,31 @@ function UsagePanel({ host }) {
   return h('div', { style: { overflow: 'auto', height: '100%' } }, h(UsageView, { call }));
 }
 
-function AgySettings({ callBackendTool }) {
+const EFFORT_SUFFIX = /\s*\((High|Medium|Low)\)$/;
+
+// Checked models show in the chat model picker; the host passes these props to extension settings panels.
+function ModelPicker({ availableModels = [], config, onModelToggle, onSelectAllModels }) {
+  if (!onModelToggle || !availableModels.length) return null;
+  const on = new Set(config?.models ?? []);
+  const families = new Map();
+  for (const m of availableModels) {
+    const f = m.name.replace(EFFORT_SUFFIX, '');
+    families.set(f, [...(families.get(f) ?? []), m]);
+  }
+  const box = (m) => h('label', { key: m.id, style: { display: 'inline-flex', gap: 4, alignItems: 'center', marginRight: 12 } },
+    h('input', { type: 'checkbox', checked: on.has(m.id), onChange: (e) => onModelToggle(m.id, e.target.checked) }),
+    m.name.match(EFFORT_SUFFIX)?.[1] ?? '보이기');
+  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+    h('div', { style: { display: 'flex', gap: 8, alignItems: 'baseline' } },
+      h('span', { style: { flex: 1 } }, '모델 선택 창에 보일 모델'),
+      onSelectAllModels && h('button', { type: 'button', onClick: () => onSelectAllModels(true) }, '모두 켜기'),
+      onSelectAllModels && h('button', { type: 'button', onClick: () => onSelectAllModels(false) }, '모두 끄기')),
+    [...families].map(([f, ms]) => h('div', { key: f, style: { display: 'flex' } },
+      h('span', { style: { width: 180 } }, f), h('span', null, ms.map(box)))),
+    h('span', { style: muted }, '체크를 끈 모델은 대화창의 모델 선택 창에 나오지 않아요.'));
+}
+
+function AgySettings({ callBackendTool, ...props }) {
   const call = (name, args) => (callBackendTool ? callBackendTool(`${EXT}.${name}`, args) : callTool(name, args));
   const [rule, setRule] = useState(null);
   useEffect(() => { call('get_settings').then((s) => setRule(parse(s).permissionRule), () => setRule('allow-all')); }, []);
@@ -111,6 +135,7 @@ function AgySettings({ callBackendTool }) {
         h('option', { value: 'allow-all' }, '모두 허용'),
         h('option', { value: 'read-only' }, '읽기만 허용 (파일 수정, 명령 실행은 거절)')),
       h('span', { style: muted }, 'agy 가 권한을 물을 때 이 규칙대로 답해요. 님블의 권한 창은 뜨지 않아요.')),
+    h(ModelPicker, props),
     h(UsageView, { call }));
 }
 

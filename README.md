@@ -17,7 +17,8 @@ Antigravity CLI(`agy acp`)를 님블의 에이전트 제공자로 띄워요. 웹
 
 ## 쓰는 법
 
-- 모델 선택 창에서 `Gemini (agy)` 아래 모델을 고르세요. 이름의 High·Medium·Low 가 agy 의 생각 수준(`thought_level`)이에요.
+- 모델 선택 창에서 `Antigravity (agy)` 아래 모델을 고르세요. Gemini 4, Orchestrator, Claude Opus·Sonnet 5.5, GPT-OSS 120B 가 있어요. 이름의 High·Medium·Low 가 agy 의 생각 수준(`thought_level`)이에요.
+- 설정의 Antigravity (agy) 화면에서 체크한 모델만 모델 선택 창에 나와요.
 - 사용량은 왼쪽 버튼 줄의 "Gemini (agy) 사용량" 아래 패널과 설정의 Gemini (agy) 화면에서 봐요. 배지는 Gemini 모델 중 가장 많이 쓴 모델의 사용량(%)이에요.
 - 설정에서 도구 실행 권한을 "모두 허용" 이나 "읽기만 허용" 으로 고를 수 있어요. 님블의 권한 창은 뜨지 않아요.
 - 님블이 MCP 엔드포인트 파일(`mcp-endpoint.json`)을 쓰지 않았으면, 님블 도구 없이 진행하고 답 첫 줄에 알려요.

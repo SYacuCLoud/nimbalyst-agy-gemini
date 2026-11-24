@@ -12,6 +12,7 @@ import { parseMcpBody, readEndpoint, startProxy } from '../dist/mcpProxy.js';
 assert.deepEqual(parseModelKey('antigravity-gemini:gemini-4-neon@high'), { base: 'gemini-4-neon', effort: 'high' });
 assert.deepEqual(parseModelKey('gemini-3.8-flash@LOW'), { base: 'gemini-3.8-flash', effort: 'low' });
 assert.deepEqual(parseModelKey('antigravity-gemini:default'), { base: undefined, effort: undefined });
+assert.deepEqual(parseModelKey('antigravity-gemini:gpt-oss-120b-medium'), { base: 'gpt-oss-120b-medium', effort: undefined });
 assert.equal(clampEffort('xhigh', ['low', 'medium', 'high']), 'high');
 assert.equal(clampEffort('medium', ['low', 'high']), 'low');
 assert.equal(clampEffort('high', []), undefined);

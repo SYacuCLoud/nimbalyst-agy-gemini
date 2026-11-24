@@ -1,7 +1,7 @@
 {
   "id": "agy-gemini",
   "name": "Gemini (agy ACP)",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Runs the Antigravity CLI (agy acp) as a Gemini agent with web search.",
   "author": "SYacuCLoud",
   "main": "dist/index.js",
@@ -11,7 +11,7 @@
     "aiAgentProviders": [
       {
         "id": "antigravity-gemini",
-        "displayName": "Gemini (agy)",
+        "displayName": "Antigravity (agy)",
         "platform": "antigravity-cli",
         "backendModuleId": "agy-acp",
         "modelDiscovery": "static",
@@ -76,6 +76,46 @@
           {
             "id": "antigravity-gemini:gemini-3.8-flash@low",
             "name": "Gemini 3.8 Flash (Low)"
+          },
+          {
+            "id": "antigravity-gemini:gemini-pro-orchestrator-neon",
+            "name": "Orchestrator (Neon)"
+          },
+          {
+            "id": "antigravity-gemini:gemini-pro-orchestrator",
+            "name": "Orchestrator (Carbon)"
+          },
+          {
+            "id": "antigravity-gemini:gemini-pro-orchestrator-argon",
+            "name": "Orchestrator (Argon)"
+          },
+          {
+            "id": "antigravity-gemini:claude-opus-5-5@high",
+            "name": "Claude Opus 5.5 (High)"
+          },
+          {
+            "id": "antigravity-gemini:claude-opus-5-5@medium",
+            "name": "Claude Opus 5.5 (Medium)"
+          },
+          {
+            "id": "antigravity-gemini:claude-opus-5-5@low",
+            "name": "Claude Opus 5.5 (Low)"
+          },
+          {
+            "id": "antigravity-gemini:claude-sonnet-5-5@high",
+            "name": "Claude Sonnet 5.5 (High)"
+          },
+          {
+            "id": "antigravity-gemini:claude-sonnet-5-5@medium",
+            "name": "Claude Sonnet 5.5 (Medium)"
+          },
+          {
+            "id": "antigravity-gemini:claude-sonnet-5-5@low",
+            "name": "Claude Sonnet 5.5 (Low)"
+          },
+          {
+            "id": "antigravity-gemini:gpt-oss-120b-medium",
+            "name": "GPT-OSS 120B (Medium)"
           }
         ],
         "supportsResume": true,
