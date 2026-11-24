@@ -104,7 +104,7 @@ export async function activate(ctx) {
     const u = await getUsage(logFile);
     // 배지는 가장 많이 쓴 Gemini 모델의 사용량(%)
     const pct = u.lowest == null ? null : Math.round((1 - u.lowest) * 100);
-    await ctx.services.panels?.setGutterBadge('usage', pct, { tone: pct != null && pct > 80 ? 'warning' : 'default' })
+    await ctx.services.panels?.setGutterBadge('usage', pct, { tone: pct == null || pct <= 60 ? 'success' : pct <= 85 ? 'warning' : 'error' })
       .catch((e) => log.warn?.('[agy-acp] setGutterBadge failed', e?.message));
     return u;
   }

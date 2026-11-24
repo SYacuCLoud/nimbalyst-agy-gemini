@@ -33,10 +33,33 @@ export async function activate() {
 
 export async function deactivate() { offStateEvents?.(); offStateEvents = null; }
 
-const pct = (f) => (f == null ? '-' : `${Math.round(f * 100)}%`);
-const time = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-');
 const muted = { color: 'var(--nim-text-muted)', margin: 0 };
 const parse = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
+// Same thresholds as the gutter badge in agent.js.
+const toneVar = (used) => `var(--nim-${used <= 60 ? 'success' : used <= 85 ? 'warning' : 'error'})`;
+function resetsIn(iso) {
+  if (!iso) return null;
+  const min = Math.max(0, Math.round((new Date(iso) - Date.now()) / 60000));
+  const d = Math.floor(min / 1440), hr = Math.floor((min % 1440) / 60), m = min % 60;
+  return `${d ? `${d}일 ${hr}시간` : hr ? `${hr}시간 ${m}분` : `${m}분`} 뒤 초기화`;
+}
+const ago = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? '방금 읽음' : `${m}분 전에 읽음`; };
+const section = { padding: '12px 16px', borderBottom: '1px solid var(--nim-border)', display: 'flex', flexDirection: 'column', gap: 6 };
+
+function Meter({ title, sub, used, foot }) {
+  const c = toneVar(used);
+  return h('div', { style: section },
+    h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' } },
+      h('div', null, h('div', { style: { fontWeight: 600 } }, title), sub && h('div', { style: { ...muted, fontSize: 12 } }, sub)),
+      h('div', { style: { textAlign: 'right' } },
+        h('div', { style: { color: c, fontWeight: 700, fontSize: 18 } }, `${used}%`),
+        h('div', { style: { color: c, fontSize: 11 } }, '사용'))),
+    h('div', { role: 'progressbar', 'aria-valuenow': used, 'aria-valuemin': 0, 'aria-valuemax': 100, style: { height: 6, borderRadius: 3, background: 'var(--nim-bg-tertiary)', overflow: 'hidden' } },
+      h('div', { style: { width: `${Math.min(100, used)}%`, height: '100%', background: c, borderRadius: 3 } })),
+    foot && h('div', { style: { ...muted, fontSize: 12 } }, foot));
+}
+
+const creditsUsed = (c) => (c?.monthly ? Math.round((1 - (c.available ?? 0) / c.monthly) * 100) : null);
 
 function UsageView({ call }) {
   const [{ usage, error, loading }, setState] = useState({ loading: true });
@@ -45,22 +68,23 @@ function UsageView({ call }) {
     call('get_usage').then((u) => setState({ usage: parse(u) }), (e) => setState({ error: e?.message ?? String(e) }));
   };
   useEffect(load, []);
-  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13, color: 'var(--nim-text)' } },
-    h('div', { style: { display: 'flex', gap: 8, alignItems: 'center' } },
-      h('strong', null, usage?.plan ? `Antigravity ${usage.plan}` : 'Gemini 사용량'),
-      h('button', { type: 'button', onClick: load, disabled: loading }, loading ? '읽는 중…' : '새로 고침')),
-    error && h('p', { style: muted }, error),
-    usage && h('p', { style: muted }, `크레딧: 프롬프트 ${usage.promptCredits?.available ?? '-'} / ${usage.promptCredits?.monthly ?? '-'}, 플로 ${usage.flowCredits?.available ?? '-'} / ${usage.flowCredits?.monthly ?? '-'}`),
-    usage && h('table', { style: { borderCollapse: 'collapse' } },
-      h('thead', null, h('tr', null, ['모델', '사용량', '초기화'].map((t) => h('th', { key: t, style: { textAlign: 'left', paddingRight: 12, whiteSpace: 'nowrap' } }, t)))),
-      h('tbody', null, usage.models.map((m) => h('tr', { key: m.label },
-        h('td', { style: { paddingRight: 12 } }, m.label), h('td', { style: { paddingRight: 12, whiteSpace: 'nowrap', textAlign: 'right' } }, pct(1 - m.remaining)), h('td', { style: { whiteSpace: 'nowrap' } }, time(m.resetTime)))))),
-    usage && h('p', { style: muted }, `읽은 시각 ${time(usage.updatedAt)}`));
+  const credits = usage && [['프롬프트 크레딧', usage.promptCredits], ['플로 크레딧', usage.flowCredits]]
+    .filter(([, c]) => creditsUsed(c) != null)
+    .map(([t, c]) => h(Meter, { key: t, title: t, sub: `${c.available} / ${c.monthly} 남음`, used: creditsUsed(c) }));
+  return h('div', { style: { display: 'flex', flexDirection: 'column', fontSize: 13, color: 'var(--nim-text)' } },
+    h('div', { style: { ...section, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' } },
+      h('strong', { style: { fontSize: 15 } }, usage?.plan ? `Antigravity ${usage.plan}` : 'Gemini 사용량'),
+      h('button', { type: 'button', onClick: load, disabled: loading, title: '새로 고침', 'aria-label': '새로 고침',
+        style: { background: 'none', border: 'none', color: 'var(--nim-text-muted)', cursor: 'pointer', fontSize: 16 } }, loading ? '…' : '↻')),
+    error && h('p', { style: { ...muted, padding: '12px 16px' } }, error),
+    usage && [...usage.models].sort((a, b) => a.remaining - b.remaining).map((m) => h(Meter, { key: m.label, title: m.label, used: Math.round((1 - m.remaining) * 100), foot: resetsIn(m.resetTime) })),
+    credits,
+    usage && h('p', { style: { ...muted, fontSize: 12, padding: '10px 16px' } }, ago(usage.updatedAt)));
 }
 
 function UsagePanel({ host }) {
   const call = (name, args) => host.callBackendTool(`${EXT}.${name}`, args);
-  return h('div', { style: { padding: 12, overflow: 'auto', height: '100%' } }, h(UsageView, { call }));
+  return h('div', { style: { overflow: 'auto', height: '100%' } }, h(UsageView, { call }));
 }
 
 function AgySettings({ callBackendTool }) {
