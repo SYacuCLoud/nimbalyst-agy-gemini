@@ -93,11 +93,10 @@ export async function activate(ctx) {
   try {
     await ctx.services.registerMcpTools?.([
       { name: 'cancel_turn', description: 'Cancel the running agy turn of a session.', panelOnly: true, inputSchema: obj({ sessionId: { type: 'string' } }, ['sessionId']) },
-      { name: 'get_usage', description: 'Gemini quota and credits.', panelOnly: true, inputSchema: obj() },
       { name: 'get_settings', description: 'Extension settings.', panelOnly: true, inputSchema: obj() },
       { name: 'set_settings', description: 'Update extension settings.', panelOnly: true, inputSchema: obj({ permissionRule: { type: 'string', enum: ['allow-all', 'read-only'] } }) },
     ]);
-  } catch (e) { log.warn?.('[agy-acp] registerMcpTools failed; stop button, usage panel and settings will not work', e?.message); }
+  } catch (e) { log.warn?.('[agy-acp] registerMcpTools failed; stop button and settings will not work', e?.message); }
 
   const logFile = join(dataDir, 'agy-acp.log');
   async function refreshUsage() {
@@ -217,10 +216,6 @@ export async function activate(ctx) {
     async destroy({ sessionId }) { sessions.delete(sessionId); },
 
     async cancel_turn({ sessionId }) { await methods.abort({ sessionId }); return { ok: true }; },
-    async get_usage() {
-      if (!acp || acp.isDead()) await getAcp(rc.workspacePath); // the language server starts with agy
-      return refreshUsage();
-    },
     async get_settings() { return { permissionRule: 'allow-all', ...settings.read() }; },
     async set_settings(patch) {
       const next = { ...settings.read() };
@@ -229,8 +224,6 @@ export async function activate(ctx) {
       return next;
     },
   };
-  // The badge is only set by refreshUsage, so fill it at launch instead of after the first agy turn.
-  methods.get_usage().catch((e) => log.debug?.('[agy-acp] usage at launch failed', e?.message));
   return { methods };
 }
 
