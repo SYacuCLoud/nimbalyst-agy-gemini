@@ -88,8 +88,9 @@ function UsageView({ call }) {
       h('button', { type: 'button', onClick: load, disabled: loading, title: '새로 고침', 'aria-label': '새로 고침',
         style: { background: 'none', border: 'none', color: 'var(--nim-text-muted)', cursor: 'pointer', fontSize: 16 } }, loading ? '…' : '↻')),
     error && h('p', { style: { ...muted, padding: '12px 16px' } }, error),
-    usage && groups(usage.models).map((g) => h(Meter, { key: g.title, ...g })),
-    credits,
+    // Grid so the meters sit side by side in the wide bottom panel and stack in the narrow settings page.
+    usage && h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' } },
+      groups(usage.models).map((g) => h(Meter, { key: g.title, ...g })), credits),
     usage && h('p', { style: { ...muted, fontSize: 12, padding: '10px 16px' } }, ago(usage.updatedAt)));
 }
 

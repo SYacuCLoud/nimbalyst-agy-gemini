@@ -106,7 +106,7 @@
         "id": "usage",
         "title": "Gemini (agy) 사용량",
         "icon": "speed",
-        "placement": "sidebar",
+        "placement": "bottom",
         "component": "UsagePanel",
         "tooltip": "Antigravity 크레딧과 Gemini 모델별 남은 양"
       }
