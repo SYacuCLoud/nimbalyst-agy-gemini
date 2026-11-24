@@ -4,8 +4,39 @@ import { createElement as h, useEffect, useState } from 'react';
 const EXT = 'agy-gemini';
 // Provider id the host already maps to the Gemini icon (ProviderIcons.tsx), so no core change is needed.
 const PROVIDER = 'antigravity-gemini';
-// Same ids as manifest.json (the renderer bundle cannot import the manifest).
-const MODEL_IDS = ["antigravity-gemini:gemini-4-neon@high","antigravity-gemini:gemini-4-neon@medium","antigravity-gemini:gemini-4-neon@low","antigravity-gemini:gemini-4-carbon@high","antigravity-gemini:gemini-4-carbon@medium","antigravity-gemini:gemini-4-carbon@low","antigravity-gemini:gemini-4-argon@high","antigravity-gemini:gemini-4-argon@medium","antigravity-gemini:gemini-4-argon@low","antigravity-gemini:gemini-4-hydrogen@high","antigravity-gemini:gemini-4-hydrogen@medium","antigravity-gemini:gemini-4-hydrogen@low","antigravity-gemini:gemini-3.8-flash@high","antigravity-gemini:gemini-3.8-flash@medium","antigravity-gemini:gemini-3.8-flash@low","antigravity-gemini:gemini-pro-orchestrator-neon","antigravity-gemini:gemini-pro-orchestrator","antigravity-gemini:gemini-pro-orchestrator-argon","antigravity-gemini:claude-opus-5-5@high","antigravity-gemini:claude-opus-5-5@medium","antigravity-gemini:claude-opus-5-5@low","antigravity-gemini:claude-sonnet-5-5@high","antigravity-gemini:claude-sonnet-5-5@medium","antigravity-gemini:claude-sonnet-5-5@low","antigravity-gemini:gpt-oss-120b-medium"];
+// Every model agy offers: [agy model value, display name, has thought_level]. manifest.json lists only the checked ones.
+const FAMILIES = [
+  ['gemini-4-neon', 'Gemini 4 Neon', 1], ['gemini-4-carbon', 'Gemini 4 Carbon', 1], ['gemini-4-argon', 'Gemini 4 Argon', 1],
+  ['gemini-4-hydrogen', 'Gemini 4 Hydrogen', 1], ['gemini-3.8-flash', 'Gemini 3.8 Flash', 1],
+  ['gemini-pro-orchestrator-neon', 'Orchestrator (Neon)', 0], ['gemini-pro-orchestrator', 'Orchestrator (Carbon)', 0],
+  ['gemini-pro-orchestrator-argon', 'Orchestrator (Argon)', 0],
+  ['claude-opus-5-5', 'Claude Opus 5.5', 1], ['claude-sonnet-5-5', 'Claude Sonnet 5.5', 1],
+  ['gpt-oss-120b-medium', 'GPT-OSS 120B (Medium)', 0],
+];
+export const CATALOG = FAMILIES.flatMap(([v, n, t]) => (t
+  ? ['High', 'Medium', 'Low'].map((e) => ({ id: `${PROVIDER}:${v}@${e.toLowerCase()}`, name: `${n} (${e})` }))
+  : [{ id: `${PROVIDER}:${v}`, name: n }]));
+const MODEL_IDS = CATALOG.map((m) => m.id);
+
+/** Manifest `models` for the checked ids, in catalog order; the first one is the provider default. */
+export const manifestModels = (selected) =>
+  CATALOG.filter((m) => selected.includes(m.id)).map((m, i) => (i ? m : { ...m, default: true }));
+
+// The host's model picker lists every manifest model and ignores providerSettings.models for extension providers.
+// So rewrite manifest.json to the checked models; extensions:list-installed re-reads it and re-registers the provider.
+async function syncManifest(selected) {
+  const a = api();
+  const self = (await a.invoke('extensions:list-installed')).find((e) => e.id === EXT);
+  if (!self) return;
+  const file = `${self.path}/manifest.json`;
+  const man = JSON.parse(await a.invoke('extensions:read-file', file)); // raw file, not the host's scrubbed copy
+  const prov = man.contributions.aiAgentProviders.find((p) => p.id === PROVIDER);
+  const models = manifestModels(selected);
+  if (JSON.stringify(prov.models) === JSON.stringify(models)) return;
+  prov.models = models;
+  await a.invoke('extensions:write-file', file, JSON.stringify(man, null, 2) + '\n');
+  await a.invoke('extensions:list-installed');
+}
 
 const api = () => globalThis.window?.electronAPI;
 const callTool = (name, args = {}, workspacePath) =>
@@ -27,8 +58,11 @@ export async function activate() {
   const cur = (await a.aiGetSettings?.())?.providerSettings?.[PROVIDER];
   if (cur?.enabled === false) return;
   const added = MODEL_IDS.filter((id) => !(cur?.offered ?? []).includes(id));
-  if (cur?.enabled && cur?.models && !added.length) return;
-  await a.aiSaveSettings?.({ providerSettings: { [PROVIDER]: { ...(cur ?? {}), enabled: true, models: [...(cur?.models ?? []), ...added], offered: MODEL_IDS } } });
+  const models = [...(cur?.models ?? []), ...added];
+  if (!(cur?.enabled && cur?.models && !added.length)) {
+    await a.aiSaveSettings?.({ providerSettings: { [PROVIDER]: { ...(cur ?? {}), enabled: true, models, offered: MODEL_IDS } } });
+  }
+  await syncManifest(models).catch((e) => console.warn('[agy-gemini] manifest sync failed', e));
 }
 
 export async function deactivate() { offStateEvents?.(); offStateEvents = null; }
@@ -102,22 +136,28 @@ function UsagePanel({ host }) {
 const EFFORT_SUFFIX = /\s*\((High|Medium|Low)\)$/;
 
 // Checked models show in the chat model picker; the host passes these props to extension settings panels.
-function ModelPicker({ availableModels = [], config, onModelToggle, onSelectAllModels }) {
-  if (!onModelToggle || !availableModels.length) return null;
+function ModelPicker({ config, onModelToggle }) {
+  if (!onModelToggle) return null;
   const on = new Set(config?.models ?? []);
+  // onModelToggle saves providerSettings (keeps the checks); syncManifest makes the picker follow them.
+  const set = (ids, value) => {
+    const next = new Set(on);
+    for (const id of ids) if (on.has(id) !== value) { onModelToggle(id, value); value ? next.add(id) : next.delete(id); }
+    syncManifest([...next]).catch((e) => console.warn('[agy-gemini] manifest sync failed', e));
+  };
   const families = new Map();
-  for (const m of availableModels) {
+  for (const m of CATALOG) {
     const f = m.name.replace(EFFORT_SUFFIX, '');
     families.set(f, [...(families.get(f) ?? []), m]);
   }
   const box = (m) => h('label', { key: m.id, style: { display: 'inline-flex', gap: 4, alignItems: 'center', marginRight: 12 } },
-    h('input', { type: 'checkbox', checked: on.has(m.id), onChange: (e) => onModelToggle(m.id, e.target.checked) }),
+    h('input', { type: 'checkbox', checked: on.has(m.id), onChange: (e) => set([m.id], e.target.checked) }),
     m.name.match(EFFORT_SUFFIX)?.[1] ?? '보이기');
   return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
     h('div', { style: { display: 'flex', gap: 8, alignItems: 'baseline' } },
       h('span', { style: { flex: 1 } }, '모델 선택 창에 보일 모델'),
-      onSelectAllModels && h('button', { type: 'button', onClick: () => onSelectAllModels(true) }, '모두 켜기'),
-      onSelectAllModels && h('button', { type: 'button', onClick: () => onSelectAllModels(false) }, '모두 끄기')),
+      h('button', { type: 'button', onClick: () => set(MODEL_IDS, true) }, '모두 켜기'),
+      h('button', { type: 'button', onClick: () => set(MODEL_IDS, false) }, '모두 끄기')),
     [...families].map(([f, ms]) => h('div', { key: f, style: { display: 'flex' } },
       h('span', { style: { width: 180 } }, f), h('span', null, ms.map(box)))),
     h('span', { style: muted }, '체크를 끈 모델은 대화창의 모델 선택 창에 나오지 않아요.'));
