@@ -47,9 +47,9 @@ function UsageView({ call }) {
     error && h('p', { style: muted }, error),
     usage && h('p', { style: muted }, `크레딧: 프롬프트 ${usage.promptCredits?.available ?? '-'} / ${usage.promptCredits?.monthly ?? '-'}, 플로 ${usage.flowCredits?.available ?? '-'} / ${usage.flowCredits?.monthly ?? '-'}`),
     usage && h('table', { style: { borderCollapse: 'collapse' } },
-      h('thead', null, h('tr', null, ['모델', '남은 양', '초기화'].map((t) => h('th', { key: t, style: { textAlign: 'left', paddingRight: 12, whiteSpace: 'nowrap' } }, t)))),
+      h('thead', null, h('tr', null, ['모델', '사용량', '초기화'].map((t) => h('th', { key: t, style: { textAlign: 'left', paddingRight: 12, whiteSpace: 'nowrap' } }, t)))),
       h('tbody', null, usage.models.map((m) => h('tr', { key: m.label },
-        h('td', { style: { paddingRight: 12 } }, m.label), h('td', { style: { paddingRight: 12, whiteSpace: 'nowrap', textAlign: 'right' } }, pct(m.remaining)), h('td', { style: { whiteSpace: 'nowrap' } }, time(m.resetTime)))))),
+        h('td', { style: { paddingRight: 12 } }, m.label), h('td', { style: { paddingRight: 12, whiteSpace: 'nowrap', textAlign: 'right' } }, pct(1 - m.remaining)), h('td', { style: { whiteSpace: 'nowrap' } }, time(m.resetTime)))))),
     usage && h('p', { style: muted }, `읽은 시각 ${time(usage.updatedAt)}`));
 }
 
