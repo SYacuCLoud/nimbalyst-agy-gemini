@@ -29,7 +29,7 @@ export async function activate() {
 export async function deactivate() { offStateEvents?.(); offStateEvents = null; }
 
 const pct = (f) => (f == null ? '-' : `${Math.round(f * 100)}%`);
-const time = (iso) => (iso ? new Date(iso).toLocaleString() : '-');
+const time = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-');
 const muted = { color: 'var(--nim-text-muted)', margin: 0 };
 const parse = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
 
@@ -47,9 +47,9 @@ function UsageView({ call }) {
     error && h('p', { style: muted }, error),
     usage && h('p', { style: muted }, `크레딧: 프롬프트 ${usage.promptCredits?.available ?? '-'} / ${usage.promptCredits?.monthly ?? '-'}, 플로 ${usage.flowCredits?.available ?? '-'} / ${usage.flowCredits?.monthly ?? '-'}`),
     usage && h('table', { style: { borderCollapse: 'collapse' } },
-      h('thead', null, h('tr', null, ['모델', '남은 양', '초기화'].map((t) => h('th', { key: t, style: { textAlign: 'left', paddingRight: 12 } }, t)))),
+      h('thead', null, h('tr', null, ['모델', '남은 양', '초기화'].map((t) => h('th', { key: t, style: { textAlign: 'left', paddingRight: 12, whiteSpace: 'nowrap' } }, t)))),
       h('tbody', null, usage.models.map((m) => h('tr', { key: m.label },
-        h('td', { style: { paddingRight: 12 } }, m.label), h('td', { style: { paddingRight: 12 } }, pct(m.remaining)), h('td', null, time(m.resetTime)))))),
+        h('td', { style: { paddingRight: 12 } }, m.label), h('td', { style: { paddingRight: 12, whiteSpace: 'nowrap', textAlign: 'right' } }, pct(m.remaining)), h('td', { style: { whiteSpace: 'nowrap' } }, time(m.resetTime)))))),
     usage && h('p', { style: muted }, `읽은 시각 ${time(usage.updatedAt)}`));
 }
 
