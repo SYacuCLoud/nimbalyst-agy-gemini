@@ -229,6 +229,8 @@ export async function activate(ctx) {
       return next;
     },
   };
+  // The badge is only set by refreshUsage, so fill it at launch instead of after the first agy turn.
+  methods.get_usage().catch((e) => log.debug?.('[agy-acp] usage at launch failed', e?.message));
   return { methods };
 }
 
