@@ -9,9 +9,9 @@ import { compactTool } from '../dist/allowlist.js';
 import { parseMcpBody, readEndpoint, startProxy } from '../dist/mcpProxy.js';
 
 // models
-assert.deepEqual(parseModelKey('agy-gemini:gemini-4-neon@high'), { base: 'gemini-4-neon', effort: 'high' });
+assert.deepEqual(parseModelKey('antigravity-gemini:gemini-4-neon@high'), { base: 'gemini-4-neon', effort: 'high' });
 assert.deepEqual(parseModelKey('gemini-3.8-flash@LOW'), { base: 'gemini-3.8-flash', effort: 'low' });
-assert.deepEqual(parseModelKey('agy-gemini:default'), { base: undefined, effort: undefined });
+assert.deepEqual(parseModelKey('antigravity-gemini:default'), { base: undefined, effort: undefined });
 assert.equal(clampEffort('xhigh', ['low', 'medium', 'high']), 'high');
 assert.equal(clampEffort('medium', ['low', 'high']), 'low');
 assert.equal(clampEffort('high', []), undefined);
@@ -25,7 +25,7 @@ assert.equal(clampEffort('high', []), undefined);
     if (p.configId === 'model') return { configOptions: [sel('model', p.value, ['gemini-4-neon', 'gemini-3.8-flash']), sel('thought_level', 'high', ['low', 'medium', 'high'])] };
     return {};
   };
-  assert.deepEqual(await applyModel(request, 's', 'agy-gemini:gemini-3.8-flash@xhigh', state), { model: 'gemini-3.8-flash', thought_level: 'high' });
+  assert.deepEqual(await applyModel(request, 's', 'antigravity-gemini:gemini-3.8-flash@xhigh', state), { model: 'gemini-3.8-flash', thought_level: 'high' });
   assert.deepEqual(calls, [{ sessionId: 's', configId: 'model', value: 'gemini-3.8-flash' }]); // high already current
 }
 

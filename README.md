@@ -36,7 +36,7 @@ node test/proxy-agy.mjs   # 실제 agy -> 프록시 -> 가짜 님블 MCP
 |---|---|
 | `dist/agent.js` | 백엔드 모듈. ACP `session/update` 를 님블 청크와 원본 기록 행으로 바꿔요 |
 | `dist/acp.js` | `agy acp` JSON-RPC 클라이언트 |
-| `dist/models.js` | 모델 id(`agy-gemini:<모델>@<effort>`)를 `set_config_option` 으로 넘겨요 |
+| `dist/models.js` | 모델 id(`antigravity-gemini:<모델>@<effort>`)를 `set_config_option` 으로 넘겨요 |
 | `dist/mcpProxy.js`, `dist/allowlist.js` | 님블 MCP 허용 목록 프록시와 스키마 줄이기 |
 | `dist/usage.js` | `GetUserStatus` 로 크레딧과 모델별 남은 양을 읽어요 |
 | `dist/index.js` | 렌더러: 중지 버튼 우회, 사용량 패널, 설정 패널 |

@@ -1,8 +1,8 @@
-// Model ids look like `agy-gemini:gemini-4-neon@high`; agy takes `model` and `thought_level` config options.
+// Model ids look like `antigravity-gemini:gemini-4-neon@high`; agy takes `model` and `thought_level` config options.
 const EFFORT_ORDER = ['low', 'medium', 'high', 'xhigh'];
 
 export function parseModelKey(key) {
-  const id = String(key ?? '').replace(/^agy-gemini:/, '');
+  const id = String(key ?? '').replace(/^antigravity-gemini:/, '');
   const [base, effort] = id.split('@');
   return { base: base && base !== 'default' ? base : undefined, effort: effort?.toLowerCase() };
 }
