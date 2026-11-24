@@ -59,6 +59,15 @@ function Meter({ title, sub, used, foot }) {
     foot && h('div', { style: { ...muted, fontSize: 12 } }, foot));
 }
 
+// agy keeps one shared quota for Gemini and one for every other model, so show one meter per pool.
+function groups(models) {
+  const pools = [['Gemini', models.filter((m) => /^Gemini/i.test(m.label))], ['그 외 모델', models.filter((m) => !/^Gemini/i.test(m.label))]];
+  return pools.filter(([, ms]) => ms.length).map(([title, ms]) => {
+    const worst = ms.reduce((x, y) => (y.remaining < x.remaining ? y : x));
+    return { title, sub: [...new Set(ms.map((m) => m.label.replace(/\s*\(.*\)$/, '')))].join(', '), used: Math.round((1 - worst.remaining) * 100), foot: resetsIn(worst.resetTime) };
+  });
+}
+
 const creditsUsed = (c) => (c?.monthly ? Math.round((1 - (c.available ?? 0) / c.monthly) * 100) : null);
 
 function UsageView({ call }) {
@@ -77,7 +86,7 @@ function UsageView({ call }) {
       h('button', { type: 'button', onClick: load, disabled: loading, title: '새로 고침', 'aria-label': '새로 고침',
         style: { background: 'none', border: 'none', color: 'var(--nim-text-muted)', cursor: 'pointer', fontSize: 16 } }, loading ? '…' : '↻')),
     error && h('p', { style: { ...muted, padding: '12px 16px' } }, error),
-    usage && [...usage.models].sort((a, b) => a.remaining - b.remaining).map((m) => h(Meter, { key: m.label, title: m.label, used: Math.round((1 - m.remaining) * 100), foot: resetsIn(m.resetTime) })),
+    usage && groups(usage.models).map((g) => h(Meter, { key: g.title, ...g })),
     credits,
     usage && h('p', { style: { ...muted, fontSize: 12, padding: '10px 16px' } }, ago(usage.updatedAt)));
 }
