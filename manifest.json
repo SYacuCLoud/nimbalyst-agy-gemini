@@ -1,7 +1,7 @@
 {
   "id": "agy-gemini",
   "name": "Gemini (agy ACP)",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Runs the Antigravity CLI (agy acp) as a Gemini agent with web search.",
   "author": "SYacuCLoud",
   "main": "dist/index.js",
@@ -22,12 +22,20 @@
             "default": true
           },
           {
+            "id": "agy-gemini:gemini-4-neon@medium",
+            "name": "Gemini 4 Neon (Medium)"
+          },
+          {
             "id": "agy-gemini:gemini-4-neon@low",
             "name": "Gemini 4 Neon (Low)"
           },
           {
             "id": "agy-gemini:gemini-4-carbon@high",
             "name": "Gemini 4 Carbon (High)"
+          },
+          {
+            "id": "agy-gemini:gemini-4-carbon@medium",
+            "name": "Gemini 4 Carbon (Medium)"
           },
           {
             "id": "agy-gemini:gemini-4-carbon@low",
@@ -38,6 +46,10 @@
             "name": "Gemini 4 Argon (High)"
           },
           {
+            "id": "agy-gemini:gemini-4-argon@medium",
+            "name": "Gemini 4 Argon (Medium)"
+          },
+          {
             "id": "agy-gemini:gemini-4-argon@low",
             "name": "Gemini 4 Argon (Low)"
           },
@@ -46,12 +58,20 @@
             "name": "Gemini 4 Hydrogen (High)"
           },
           {
+            "id": "agy-gemini:gemini-4-hydrogen@medium",
+            "name": "Gemini 4 Hydrogen (Medium)"
+          },
+          {
             "id": "agy-gemini:gemini-4-hydrogen@low",
             "name": "Gemini 4 Hydrogen (Low)"
           },
           {
             "id": "agy-gemini:gemini-3.8-flash@high",
             "name": "Gemini 3.8 Flash (High)"
+          },
+          {
+            "id": "agy-gemini:gemini-3.8-flash@medium",
+            "name": "Gemini 3.8 Flash (Medium)"
           },
           {
             "id": "agy-gemini:gemini-3.8-flash@low",

@@ -3,7 +3,7 @@ import { createElement as h, useEffect, useState } from 'react';
 
 const EXT = 'agy-gemini';
 // Same ids as manifest.json (the renderer bundle cannot import the manifest).
-const MODEL_IDS = ["agy-gemini:gemini-4-neon@high", "agy-gemini:gemini-4-neon@low", "agy-gemini:gemini-4-carbon@high", "agy-gemini:gemini-4-carbon@low", "agy-gemini:gemini-4-argon@high", "agy-gemini:gemini-4-argon@low", "agy-gemini:gemini-4-hydrogen@high", "agy-gemini:gemini-4-hydrogen@low", "agy-gemini:gemini-3.8-flash@high", "agy-gemini:gemini-3.8-flash@low"];
+const MODEL_IDS = ["agy-gemini:gemini-4-neon@high", "agy-gemini:gemini-4-neon@medium", "agy-gemini:gemini-4-neon@low", "agy-gemini:gemini-4-carbon@high", "agy-gemini:gemini-4-carbon@medium", "agy-gemini:gemini-4-carbon@low", "agy-gemini:gemini-4-argon@high", "agy-gemini:gemini-4-argon@medium", "agy-gemini:gemini-4-argon@low", "agy-gemini:gemini-4-hydrogen@high", "agy-gemini:gemini-4-hydrogen@medium", "agy-gemini:gemini-4-hydrogen@low", "agy-gemini:gemini-3.8-flash@high", "agy-gemini:gemini-3.8-flash@medium", "agy-gemini:gemini-3.8-flash@low"];
 
 const api = () => globalThis.window?.electronAPI;
 const callTool = (name, args = {}, workspacePath) =>
@@ -21,9 +21,14 @@ export async function activate() {
     callTool('cancel_turn', { sessionId: ev.sessionId }, ev.workspacePath).catch(() => {});
   });
   // Turn the provider on once so it shows in the model picker (user opt-out wins).
+  // Models added in a later version are switched on once; `offered` keeps ones the user turned off from coming back.
   const cur = (await a.aiGetSettings?.())?.providerSettings?.[EXT];
-  if (cur?.enabled === false || (cur?.enabled && cur?.models)) return;
-  await a.aiSaveSettings?.({ providerSettings: { [EXT]: { ...(cur ?? {}), enabled: true, models: cur?.models ?? MODEL_IDS } } });
+  if (cur?.enabled === false) return;
+  // 0.4.0 saved no `offered`; it offered every model except the medium ones.
+  const offered = cur?.offered ?? (cur?.models ? MODEL_IDS.filter((id) => !id.endsWith('@medium')) : []);
+  const added = MODEL_IDS.filter((id) => !offered.includes(id));
+  if (cur?.enabled && cur?.models && !added.length) return;
+  await a.aiSaveSettings?.({ providerSettings: { [EXT]: { ...(cur ?? {}), enabled: true, models: [...(cur?.models ?? []), ...added], offered: MODEL_IDS } } });
 }
 
 export async function deactivate() { offStateEvents?.(); offStateEvents = null; }
