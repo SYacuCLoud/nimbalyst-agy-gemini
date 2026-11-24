@@ -31,7 +31,8 @@ export function summarize(status) {
   const models = (u.cascadeModelConfigData?.clientModelConfigs ?? [])
     .filter((m) => m.quotaInfo)
     .map((m) => ({ label: m.label, remaining: m.quotaInfo.remainingFraction ?? 0, resetTime: m.quotaInfo.resetTime }));
-  const gemini = models.filter((m) => /^Gemini/i.test(m.label));
+  // Everything except Claude/GPT draws on the Gemini pool (agy's Orchestrator is Gemini too).
+  const gemini = models.filter((m) => !/^(Claude|GPT)/i.test(m.label));
   return {
     plan: plan.planInfo?.planName,
     promptCredits: { available: plan.availablePromptCredits, monthly: plan.planInfo?.monthlyPromptCredits },

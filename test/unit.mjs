@@ -89,9 +89,10 @@ assert.equal(portFromLog('nothing'), null);
 const u = summarize({ userStatus: { planStatus: { planInfo: { planName: 'Pro', monthlyPromptCredits: 50000 }, availablePromptCredits: 500 }, cascadeModelConfigData: { clientModelConfigs: [
   { label: 'Gemini 4 Neon (High)', quotaInfo: { remainingFraction: 0.9, resetTime: 'r' } },
   { label: 'Gemini 3.8 Flash (Low)', quotaInfo: { remainingFraction: 0.4 } },
+  { label: 'Orchestrator', quotaInfo: { remainingFraction: 0.3 } },
   { label: 'Claude Opus 5.5 (High)', quotaInfo: { remainingFraction: 0.1 } },
   { label: 'No quota' }] } } });
-assert.equal(u.plan, 'Pro'); assert.equal(u.lowest, 0.4); assert.equal(u.models.length, 3);
+assert.equal(u.plan, 'Pro'); assert.equal(u.lowest, 0.3); assert.equal(u.models.length, 4);
 assert.deepEqual(u.promptCredits, { available: 500, monthly: 50000 });
 console.log('usage unit OK');
 

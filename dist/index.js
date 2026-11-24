@@ -61,7 +61,9 @@ function Meter({ title, sub, used, foot }) {
 
 // agy keeps one shared quota for Gemini and one for every other model, so show one meter per pool.
 function groups(models) {
-  const pools = [['Gemini', models.filter((m) => /^Gemini/i.test(m.label))], ['그 외 모델', models.filter((m) => !/^Gemini/i.test(m.label))]];
+  // Same split as summarize() in usage.js: Claude/GPT are the other pool, the rest (incl. Orchestrator) is Gemini.
+  const other = (m) => /^(Claude|GPT)/i.test(m.label);
+  const pools = [['Gemini', models.filter((m) => !other(m))], ['그 외 모델', models.filter(other)]];
   return pools.filter(([, ms]) => ms.length).map(([title, ms]) => {
     const worst = ms.reduce((x, y) => (y.remaining < x.remaining ? y : x));
     return { title, sub: [...new Set(ms.map((m) => m.label.replace(/\s*\(.*\)$/, '')))].join(', '), used: Math.round((1 - worst.remaining) * 100), foot: resetsIn(worst.resetTime) };
