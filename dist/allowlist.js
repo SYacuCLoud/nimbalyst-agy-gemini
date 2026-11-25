@@ -17,6 +17,9 @@ export const ALLOWLIST = {
     'tracker_link_session', 'tracker_list_types', 'work_radar', 'tracker_get_by_urn', 'tracker_link_file',
   ],
   'nimbalyst-situational': ['searchPages', 'readCollabDoc'],
+  // Extension servers (/mcp/ext/<short name>), so agy sessions need no CDP scripts.
+  'nimbalyst-session-tools': ['session-tools_delete_session', 'session-tools_tracker_delete'],
+  'nimbalyst-agy-gemini': ['agy-gemini_cancel_turn'],
 };
 
 // Tools whose first sentence is not enough: keep the sentence carrying the constraint agents get wrong.

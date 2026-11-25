@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { ALLOWLIST, compactTool } from './allowlist.js';
 
 const KNOWN_SCHEMA_VERSIONS = [undefined, 1];
-const SERVER_PATHS = { 'nimbalyst': '/mcp/core', 'nimbalyst-host': '/mcp/host', 'nimbalyst-trackers': '/mcp/trackers', 'nimbalyst-situational': '/mcp/situational' };
+const SERVER_PATHS = { 'nimbalyst': '/mcp/core', 'nimbalyst-host': '/mcp/host', 'nimbalyst-trackers': '/mcp/trackers', 'nimbalyst-situational': '/mcp/situational', 'nimbalyst-session-tools': '/mcp/ext/session-tools', 'nimbalyst-agy-gemini': '/mcp/ext/agy-gemini' };
 
 /** Find <userData>/mcp-endpoint.json by walking up from the backend dataDir (which lives under userData). */
 export function readEndpoint(startDir) {
