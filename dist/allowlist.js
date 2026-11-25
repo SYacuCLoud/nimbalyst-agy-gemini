@@ -18,7 +18,8 @@ export const ALLOWLIST = {
   ],
   'nimbalyst-situational': ['searchPages', 'readCollabDoc'],
   // Extension servers (/mcp/ext/<short name>), so agy sessions need no CDP scripts.
-  'nimbalyst-session-tools': ['session-tools_delete_session', 'session-tools_tracker_delete'],
+  // agy drops tools whose mcp_<server>_<hash>_<tool> name exceeds 64 chars, so keep server keys short.
+  'session-tools': ['session-tools_delete_session', 'session-tools_tracker_delete'],
   'nimbalyst-agy-gemini': ['agy-gemini_cancel_turn'],
 };
 

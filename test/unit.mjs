@@ -123,3 +123,10 @@ console.log('snapshot unit OK');
   assert.match(documentNote({ filePath: 'C:/w/a.md', textSelection: { text: 'sel' } }), /<ACTIVE_DOCUMENT>C:\/w\/a\.md<\/ACTIVE_DOCUMENT>\n<SELECTED_TEXT>\nsel\n/);
 }
 console.log('agent unit OK');
+
+// agy rejects tool names over 64 chars: mcp_<server>_<8-char hash>_<tool>
+{
+  const { ALLOWLIST } = await import('../dist/allowlist.js');
+  for (const [srv, ts] of Object.entries(ALLOWLIST)) for (const t of ts) assert.ok(`mcp_${srv}_12345678_${t}`.length <= 64, `${srv}/${t} too long for agy`);
+}
+console.log('allowlist name length OK');
