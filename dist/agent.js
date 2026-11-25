@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createAcp } from './acp.js';
 import { applyModel } from './models.js';
 import { readEndpoint, startProxy } from './mcpProxy.js';
+import { ALLOWLIST } from './allowlist.js';
 import { getUsage } from './usage.js';
 
 const READ_KINDS = new Set(['read', 'search', 'fetch', 'think']);
@@ -39,6 +40,21 @@ function jsonFile(path, fallback) {
     read() { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return fallback; } },
     write(v) { writeFileSync(path, JSON.stringify(v, null, 2)); },
   };
+}
+
+const ALLOWED = Object.entries(ALLOWLIST).flatMap(([srv, ts]) => ts.map((t) => [srv, t])).sort((a, b) => b[1].length - a[1].length);
+export function hostToolName(title) {
+  const head = title.replace(/^Run /, '').split(/[\s[(]/)[0];
+  const hit = head.startsWith('mcp_') && ALLOWED.find(([, t]) => head.endsWith('_' + t));
+  return hit ? `mcp__${hit[0]}__${hit[1]}` : title;
+}
+
+// The host hands extension providers the raw documentContext; built-in providers turn it into this note themselves.
+export function documentNote(dc) {
+  if (!dc?.filePath) return '';
+  const sel = typeof dc.textSelection === 'string' ? dc.textSelection : dc.textSelection?.text;
+  return '<NIMBALYST_SYSTEM_MESSAGE>\nThe user is currently looking at this document. They are not necessarily asking about it; use judgement.\n'
+    + `<ACTIVE_DOCUMENT>${dc.filePath}</ACTIVE_DOCUMENT>\n` + (sel ? `<SELECTED_TEXT>\n${sel}\n</SELECTED_TEXT>\n` : '') + '</NIMBALYST_SYSTEM_MESSAGE>\n\n';
 }
 
 export async function activate(ctx) {
@@ -87,12 +103,12 @@ export async function activate(ctx) {
     return { servers: proxy.mcpServersFor(sessionId, workspacePath) };
   }
 
-  // Panel-only backend tools for the renderer half. cancel_turn exists because the host's stop button
+  // Backend tools. cancel_turn is also open to agents (send_prompt interrupt cannot stop agy turns); it exists because the host's stop button
   // never reaches extension providers (ProviderFactory.getProvider misses the extension-agent key).
   const obj = (properties = {}, required = []) => ({ type: 'object', properties, required });
   try {
     await ctx.services.registerMcpTools?.([
-      { name: 'cancel_turn', description: 'Cancel the running agy turn of a session.', panelOnly: true, inputSchema: obj({ sessionId: { type: 'string' } }, ['sessionId']) },
+      { name: 'cancel_turn', description: 'Stop the running turn of an Antigravity (agy) session, like the stop button. Send queued prompts first with send_prompt; they start right after. No-op for sessions this extension does not run.', inputSchema: obj({ sessionId: { type: 'string' } }, ['sessionId']) },
       { name: 'get_settings', description: 'Extension settings.', panelOnly: true, inputSchema: obj() },
       { name: 'set_settings', description: 'Update extension settings.', panelOnly: true, inputSchema: obj({ permissionRule: { type: 'string', enum: ['allow-all', 'read-only'] } }) },
     ]);
@@ -133,7 +149,7 @@ export async function activate(ctx) {
       if (model) s.applied = await applyModel(a.request, s.acpId, model, s, log);
     },
 
-    async *sendMessage({ sessionId, message, workspacePath, systemPrompt, tools, model }, call) {
+    async *sendMessage({ sessionId, message, documentContext, workspacePath, systemPrompt, tools, model }, call) {
       if (!sessions.has(sessionId)) await methods.createSession({ sessionId, workspacePath, model });
       const s = sessions.get(sessionId);
       const a = await getAcp(workspacePath);
@@ -143,7 +159,7 @@ export async function activate(ctx) {
       s.preambleSent = true;
       const prompt = [];
       if (preamble) prompt.push({ type: 'resource', resource: { uri: 'nimbalyst://system-instructions', text: preamble, mimeType: 'text/plain' } });
-      prompt.push({ type: 'text', text: message });
+      prompt.push({ type: 'text', text: documentNote(documentContext) + message });
 
       const queue = []; let wake = null; let done = false; let error = null; let stopReason = null;
       const push = (x) => { queue.push(x); wake?.(); };
@@ -158,7 +174,9 @@ export async function activate(ctx) {
         thoughtBuf = ''; textBuf = '';
       };
       const startTool = (u) => {
-        const tc = { id: u.toolCallId, name: u.title || u.kind || 'tool', arguments: u.rawInput ?? {} };
+        // agy titles MCP calls `mcp_<server>[_<hash>]_<tool> …`; the host's prompt widgets only match `mcp__<server>__<tool>`.
+        const name = hostToolName(u.title || u.kind || 'tool');
+        const tc = { id: u.toolCallId, name, arguments: u.rawInput ?? {} };
         tools_.set(u.toolCallId, tc);
         flush();
         logRaw(sessionId, 'outbound', { type: 'assistant', message: { content: [{ type: 'tool_use', id: tc.id, name: tc.name, input: tc.arguments }] } }, { role: 'assistant' });

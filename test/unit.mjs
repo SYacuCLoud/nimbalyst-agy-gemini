@@ -106,3 +106,20 @@ assert.deepEqual(pre.preEditSnapshot.entries, [{ path: 'C:/x/new.txt', content: 
 assert.deepEqual(post.postEditSnapshot.entries, [{ path: 'C:/x/new.txt', content: 'hello' }, { path: 'C:/x/a.txt', content: 'b' }]);
 assert.deepEqual(editSnapshotChunks('t2', [{ type: 'content' }]), []);
 console.log('snapshot unit OK');
+
+// agy tool titles -> host mcp__ names (prompt widgets match on these)
+{
+  const { hostToolName } = await import('../dist/agent.js');
+  assert.equal(hostToolName('Run mcp_nimbalyst_PromptForUserInput [{"id":"ok"}]'), 'mcp__nimbalyst__PromptForUserInput');
+  assert.equal(hostToolName('mcp_nimbalyst_5184d493_PromptForUserInput'), 'mcp__nimbalyst__PromptForUserInput');
+  assert.equal(hostToolName('mcp_nimbalyst_host_get_session_status'), 'mcp__nimbalyst-host__get_session_status');
+  assert.equal(hostToolName('Read a.txt'), 'Read a.txt');
+}
+
+// document context note
+{
+  const { documentNote } = await import('../dist/agent.js');
+  assert.equal(documentNote(undefined), '');
+  assert.match(documentNote({ filePath: 'C:/w/a.md', textSelection: { text: 'sel' } }), /<ACTIVE_DOCUMENT>C:\/w\/a\.md<\/ACTIVE_DOCUMENT>\n<SELECTED_TEXT>\nsel\n/);
+}
+console.log('agent unit OK');
