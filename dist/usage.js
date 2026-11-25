@@ -24,21 +24,25 @@ function rpc(port, method) {
   });
 }
 
-/** Shape the GetUserStatus response; `lowest` is the smallest remaining fraction among Gemini models. */
-export function summarize(status) {
+// GetUserStatus has plan/credits but only a stale weekly fraction per model; the live weekly and
+// 5-hour buckets (what `agy` /usage shows) come from RetrieveUserQuotaSummary.
+/** `lowest` is the smallest remaining fraction among the Gemini group's buckets. */
+export function summarize(status, quota) {
   const u = status?.userStatus ?? status ?? {};
   const plan = u.planStatus ?? {};
-  const models = (u.cascadeModelConfigData?.clientModelConfigs ?? [])
-    .filter((m) => m.quotaInfo)
-    .map((m) => ({ label: m.label, remaining: m.quotaInfo.remainingFraction ?? 0, resetTime: m.quotaInfo.resetTime }));
-  // Everything except Claude/GPT draws on the Gemini pool (agy's Orchestrator is Gemini too).
-  const gemini = models.filter((m) => !/^(Claude|GPT)/i.test(m.label));
+  const groups = (quota?.response?.groups ?? []).map((g) => ({
+    title: g.displayName,
+    models: String(g.description ?? '').replace(/^Models within this group:\s*/, ''),
+    gemini: !/^(Claude|GPT)/i.test(g.displayName ?? ''), // agy's Orchestrator is in the Gemini group
+    buckets: (g.buckets ?? []).map((b) => ({ window: b.window, remaining: b.remainingFraction ?? 0, resetTime: b.resetTime })), // proto JSON drops 0
+  }));
+  const gem = groups.filter((g) => g.gemini).flatMap((g) => g.buckets);
   return {
     plan: plan.planInfo?.planName,
     promptCredits: { available: plan.availablePromptCredits, monthly: plan.planInfo?.monthlyPromptCredits },
     flowCredits: { available: plan.availableFlowCredits, monthly: plan.planInfo?.monthlyFlowCredits },
-    models,
-    lowest: gemini.length ? Math.min(...gemini.map((m) => m.remaining)) : null,
+    groups,
+    lowest: gem.length ? Math.min(...gem.map((b) => b.remaining)) : null,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -47,5 +51,6 @@ export async function getUsage(logFile) {
   let port;
   try { port = portFromLog(readFileSync(logFile, 'utf8')); } catch { port = null; }
   if (!port) throw new Error('agy 언어 서버 포트를 아직 몰라요. Gemini (agy) 세션을 한 번 쓰면 보여요.');
-  return summarize(await rpc(port, 'GetUserStatus'));
+  const [status, quota] = await Promise.all([rpc(port, 'GetUserStatus'), rpc(port, 'RetrieveUserQuotaSummary')]);
+  return summarize(status, quota);
 }

@@ -80,31 +80,27 @@ function resetsIn(iso) {
 const ago = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? '방금 읽음' : `${m}분 전에 읽음`; };
 const section = { padding: '12px 16px', borderBottom: '1px solid var(--nim-border)', display: 'flex', flexDirection: 'column', gap: 6 };
 
-function Meter({ title, sub, used, foot }) {
-  const c = toneVar(used);
+const WINDOW = { weekly: '주간', '5h': '5시간' };
+const ellipsis = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
+
+// One row per limit: label, bar, used %, reset time.
+function Bar({ window, remaining, resetTime }) {
+  const used = Math.round((1 - remaining) * 100), c = toneVar(used);
+  return h('div', { style: { display: 'grid', gridTemplateColumns: '40px 1fr 40px 110px', alignItems: 'center', gap: 10 } },
+    h('span', { style: muted }, WINDOW[window] ?? window),
+    h('div', { role: 'progressbar', 'aria-label': `${WINDOW[window] ?? window} 한도 사용량`, 'aria-valuenow': used, 'aria-valuemin': 0, 'aria-valuemax': 100,
+      style: { height: 6, borderRadius: 3, background: 'var(--nim-bg-tertiary)', overflow: 'hidden' } },
+      h('div', { style: { width: `${Math.min(100, used)}%`, height: '100%', background: c } })),
+    h('span', { style: { color: c, fontWeight: 600, textAlign: 'right' } }, `${used}%`),
+    h('span', { style: { ...muted, fontSize: 12, ...ellipsis } }, resetsIn(resetTime) ?? ''));
+}
+
+// agy gives each model group a weekly and a 5-hour limit; the model list goes to a tooltip.
+function Group({ g }) {
   return h('div', { style: section },
-    h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' } },
-      h('div', null, h('div', { style: { fontWeight: 600 } }, title), sub && h('div', { style: { ...muted, fontSize: 12 } }, sub)),
-      h('div', { style: { textAlign: 'right' } },
-        h('div', { style: { color: c, fontWeight: 700, fontSize: 18 } }, `${used}%`),
-        h('div', { style: { color: c, fontSize: 11 } }, '사용'))),
-    h('div', { role: 'progressbar', 'aria-valuenow': used, 'aria-valuemin': 0, 'aria-valuemax': 100, style: { height: 6, borderRadius: 3, background: 'var(--nim-bg-tertiary)', overflow: 'hidden' } },
-      h('div', { style: { width: `${Math.min(100, used)}%`, height: '100%', background: c, borderRadius: 3 } })),
-    foot && h('div', { style: { ...muted, fontSize: 12 } }, foot));
+    h('strong', { title: g.models.trim(), style: ellipsis }, g.gemini ? 'Gemini' : 'Claude, GPT'),
+    g.buckets.map((b) => h(Bar, { key: b.window, ...b })));
 }
-
-// agy keeps one shared quota for Gemini and one for every other model, so show one meter per pool.
-function groups(models) {
-  // Same split as summarize() in usage.js: Claude/GPT are the other pool, the rest (incl. Orchestrator) is Gemini.
-  const other = (m) => /^(Claude|GPT)/i.test(m.label);
-  const pools = [['Gemini', models.filter((m) => !other(m))], ['그 외 모델', models.filter(other)]];
-  return pools.filter(([, ms]) => ms.length).map(([title, ms]) => {
-    const worst = ms.reduce((x, y) => (y.remaining < x.remaining ? y : x));
-    return { title, sub: [...new Set(ms.map((m) => m.label.replace(/\s*\(.*\)$/, '')))].join(', '), used: Math.round((1 - worst.remaining) * 100), foot: resetsIn(worst.resetTime) };
-  });
-}
-
-const creditsUsed = (c) => (c?.monthly ? Math.round((1 - (c.available ?? 0) / c.monthly) * 100) : null);
 
 function UsageView({ call }) {
   const [{ usage, error, loading }, setState] = useState({ loading: true });
@@ -113,19 +109,16 @@ function UsageView({ call }) {
     call('get_usage').then((u) => setState({ usage: parse(u) }), (e) => setState({ error: e?.message ?? String(e) }));
   };
   useEffect(load, []);
-  const credits = usage && [['프롬프트 크레딧', usage.promptCredits], ['플로 크레딧', usage.flowCredits]]
-    .filter(([, c]) => creditsUsed(c) != null)
-    .map(([t, c]) => h(Meter, { key: t, title: t, sub: `${c.available} / ${c.monthly} 남음`, used: creditsUsed(c) }));
   return h('div', { style: { display: 'flex', flexDirection: 'column', fontSize: 13, color: 'var(--nim-text)' } },
     h('div', { style: { ...section, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' } },
-      h('strong', { style: { fontSize: 15 } }, usage?.plan ? `Antigravity ${usage.plan}` : 'Gemini 사용량'),
+      h('span', null, h('strong', null, usage?.plan ? `Antigravity ${usage.plan}` : 'Gemini 사용량'),
+        usage && h('span', { style: { ...muted, fontSize: 12, marginLeft: 8 } }, `사용량, ${ago(usage.updatedAt)}`)),
       h('button', { type: 'button', onClick: load, disabled: loading, title: '새로 고침', 'aria-label': '새로 고침',
         style: { background: 'none', border: 'none', color: 'var(--nim-text-muted)', cursor: 'pointer', fontSize: 16 } }, loading ? '…' : '↻')),
     error && h('p', { style: { ...muted, padding: '12px 16px' } }, error),
-    // Grid so the meters sit side by side in the wide bottom panel and stack in the narrow settings page.
-    usage && h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' } },
-      groups(usage.models).map((g) => h(Meter, { key: g.title, ...g })), credits),
-    usage && h('p', { style: { ...muted, fontSize: 12, padding: '10px 16px' } }, ago(usage.updatedAt)));
+    // Side by side in the wide bottom panel, stacked in the narrow settings page.
+    usage && h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))' } },
+      usage.groups.map((g) => h(Group, { key: g.title, g }))));
 }
 
 function UsagePanel({ host }) {
