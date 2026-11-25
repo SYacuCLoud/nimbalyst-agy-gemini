@@ -195,7 +195,8 @@ export async function activate(ctx) {
           case 'tool_call_update': {
             const tc = tools_.get(u.toolCallId) ?? startTool(u);
             if (u.status !== 'completed' && u.status !== 'failed') break;
-            const result = u.rawOutput ?? textOf(u.content ?? []);
+            // agy sends no output for successful MCP calls; the host treats an empty result on a question tool as unanswered.
+            const result = u.rawOutput ?? (textOf(u.content ?? []) || `(${u.status})`);
             logRaw(sessionId, 'outbound', { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: tc.id, content: typeof result === 'string' ? result : JSON.stringify(result), is_error: u.status === 'failed' }] } }, { role: 'tool' });
             push({ type: 'tool_call', toolCall: { ...tc, result } });
             if (u.status === 'completed') for (const c of editSnapshotChunks(tc.id, u.content)) push(c);
