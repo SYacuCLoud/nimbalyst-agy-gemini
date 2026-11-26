@@ -6,7 +6,7 @@ import { createAcp } from './acp.js';
 import { applyModel } from './models.js';
 import { readEndpoint, startProxy } from './mcpProxy.js';
 import { ALLOWLIST } from './allowlist.js';
-import { getUsage, withWeb } from './usage.js';
+import { freshUsage, withWeb } from './usage.js';
 import { isWebModel, webTurn } from './web.js';
 
 const READ_KINDS = new Set(['read', 'search', 'fetch', 'think']);
@@ -119,8 +119,11 @@ export async function activate(ctx) {
   } catch (e) { log.warn?.('[agy-acp] registerMcpTools failed; stop button and settings will not work', e?.message); }
 
   const logFile = join(dataDir, 'agy-acp.log');
-  async function refreshUsage() {
-    const u = await withWeb(getUsage(logFile));
+  // One throwaway agy at a time even when several turns end together.
+  let usageInflight = null;
+  const refreshUsage = () => (usageInflight ??= doRefreshUsage().finally(() => { usageInflight = null; }));
+  async function doRefreshUsage() {
+    const u = await withWeb(freshUsage({ dataDir, cwd: rc.workspacePath || dataDir, log }));
     // 배지는 가장 많이 쓴 Gemini 모델의 사용량(%)
     const pct = u.lowest == null ? null : Math.round((1 - u.lowest) * 100);
     await ctx.services.panels?.setGutterBadge('usage', pct, { tone: pct == null || pct <= 60 ? 'success' : pct <= 85 ? 'warning' : 'error' })

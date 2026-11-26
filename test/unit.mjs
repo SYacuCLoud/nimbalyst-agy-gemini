@@ -94,6 +94,13 @@ const u = summarize({ userStatus: { planStatus: { planInfo: { planName: 'Pro', m
 assert.equal(u.plan, 'Pro'); assert.equal(u.lowest, 0); assert.equal(u.groups.length, 2);
 assert.equal(u.groups[0].models, 'Gemini 4 Neon, Orchestrator (Neon)'); assert.equal(u.groups[1].gemini, false);
 assert.deepEqual(u.promptCredits, { available: 500, monthly: 50000 });
+const { keepLower } = await import('../dist/usage.js');
+const grp = (remaining, resetTime) => ({ groups: [{ title: 'G', buckets: [{ window: 'weekly', remaining, resetTime }] }] });
+const b0 = (x) => x.groups[0].buckets[0];
+assert.equal(b0(keepLower(grp(0.02, '2026-11-30T00:00:00Z'), grp(1, '2026-12-03T00:00:00Z'), Date.parse('2026-11-26T00:00:00Z'))).remaining, 0.02); // blank answer
+assert.equal(b0(keepLower(grp(0.02, '2026-11-30T00:00:00Z'), grp(1, '2026-12-07T00:00:00Z'), Date.parse('2026-12-01T00:00:00Z'))).remaining, 1); // window reset
+assert.equal(b0(keepLower(grp(0.5, '2026-11-30T00:00:00Z'), grp(0.4, 'x'), Date.parse('2026-11-26T00:00:00Z'))).remaining, 0.4); // real use
+assert.equal(b0(keepLower(null, grp(1, 'x'))).remaining, 1);
 console.log('usage unit OK');
 
 // edit snapshots

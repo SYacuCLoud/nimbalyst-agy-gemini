@@ -1,9 +1,10 @@
 // Quota/credits from agy's embedded language server (GetUserStatus). Its HTTPS port is only
 // published in the `--cli_log_file` log, so read the newest port line there.
 import https from 'node:https';
-import { readFileSync, openSync } from 'node:fs';
+import { readFileSync, writeFileSync, openSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
+import { createAcp } from './acp.js';
 
 export function portFromLog(text) {
   const m = [...String(text).matchAll(/Language server listening on random port at (\d+) for HTTPS\b/g)].pop();
@@ -55,6 +56,43 @@ export async function getUsage(logFile) {
   if (!port) throw new Error('agy 언어 서버 포트를 아직 몰라요. Gemini (agy) 세션을 한 번 쓰면 보여요.');
   const [status, quota] = await Promise.all([rpc(port, 'GetUserStatus'), rpc(port, 'RetrieveUserQuotaSummary')]);
   return summarize(status, quota);
+}
+
+// About half of agy's language servers get a blank Gemini quota from the backend (100% left, windows
+// starting now) and keep it for their lifetime. Within one window `remaining` only goes down, so a
+// rise before the previous reset time is that blank answer: keep the previous bucket.
+export function keepLower(prev, next, now = Date.now()) {
+  const old = new Map((prev?.groups ?? []).flatMap((g) => g.buckets.map((b) => [`${g.title}|${b.window}`, b])));
+  return { ...next, groups: next.groups.map((g) => ({ ...g, buckets: g.buckets.map((b) => {
+    const p = old.get(`${g.title}|${b.window}`);
+    return p && Date.parse(p.resetTime) > now && p.remaining < b.remaining ? p : b;
+  }) })) };
+}
+
+export async function freshUsage({ dataDir, cwd, log }) {
+  const last = join(dataDir, 'usage-last.json');
+  let prev = null;
+  try { prev = JSON.parse(readFileSync(last, 'utf8')); } catch { /* first run */ }
+  const u = keepLower(prev, await agyUsage({ dataDir, cwd, log }));
+  const gem = u.groups.filter((g) => g.gemini).flatMap((g) => g.buckets);
+  u.lowest = gem.length ? Math.min(...gem.map((b) => b.remaining)) : null;
+  try { writeFileSync(last, JSON.stringify(u)); } catch { /* best effort */ }
+  return u;
+}
+
+// A throwaway agy, not the provider's long-running one, so a blank answer does not stick for hours.
+async function agyUsage({ dataDir, cwd, log }) {
+  const logFile = join(dataDir, 'agy-usage.log');
+  const acp = createAcp({ cwd, log, logFile });
+  try {
+    await acp.ready;
+    // agy boots its language server on the first session/new, not on initialize.
+    await acp.request('session/new', { cwd, mcpServers: [] });
+    for (let i = 0; ; i++) {
+      try { return await getUsage(logFile); } catch (e) { if (i >= 10) throw e; }
+      await new Promise((r) => setTimeout(r, 1000)); // port line can land just after initialize
+    }
+  } finally { acp.proc.kill(); }
 }
 
 // The server lives in a Nimbalyst Runs target, which does not start with Nimbalyst, so start it here when it is down.
