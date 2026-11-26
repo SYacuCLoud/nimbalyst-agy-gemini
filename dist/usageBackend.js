@@ -3,7 +3,7 @@
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { createAcp } from './acp.js';
-import { getUsage } from './usage.js';
+import { getUsage, withWeb } from './usage.js';
 
 export async function activate(ctx) {
   const rc = ctx.runtimeContext ?? {};
@@ -28,7 +28,7 @@ export async function activate(ctx) {
   }
 
   async function refresh() {
-    const u = await fetchUsage();
+    const u = await withWeb(fetchUsage());
     const pct = u.lowest == null ? null : Math.round((1 - u.lowest) * 100); // same badge as agent.js
     await ctx.services.panels?.setGutterBadge('usage', pct, { tone: pct == null || pct <= 60 ? 'success' : pct <= 85 ? 'warning' : 'error' })
       .catch((e) => log.warn?.('[agy-usage] setGutterBadge failed', e?.message));

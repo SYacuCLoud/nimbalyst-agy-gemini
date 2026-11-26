@@ -114,6 +114,8 @@ export async function startProxy({ upstreamBase, token, log, allowlist = ALLOWLI
     mcpServersFor(sessionId, workspacePath) {
       return Object.keys(allowlist).map((name) => ({ type: 'http', name, url: `http://127.0.0.1:${port}/${secret}/${b64(sessionId)}/${b64(workspacePath)}/${name}`, headers: [] }));
     },
+    /** In-process MCP call with the same allowlist and compaction (used by the web model's tool loop). */
+    call(sessionId, workspacePath, serverName, method, params) { return handle({ method, params }, { sessionId, workspacePath, server: serverName }); },
     close() { server.close(); },
   };
 }

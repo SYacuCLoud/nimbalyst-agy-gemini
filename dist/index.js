@@ -10,7 +10,7 @@ const FAMILIES = [
   ['gemini-4-hydrogen', 'Gemini 4 Hydrogen', 1], ['gemini-3.8-flash', 'Gemini 3.8 Flash', 1],
   ['gemini-pro-orchestrator-neon', 'Orchestrator (Neon)', 0], ['gemini-pro-orchestrator', 'Orchestrator (Carbon)', 0],
   ['gemini-pro-orchestrator-argon', 'Orchestrator (Argon)', 0],
-  ['web-gemini-4-neon', 'Gemini 웹 Neon (글만)', 1], ['web-gemini-4-hydrogen', 'Gemini 웹 Hydrogen (글만)', 1],
+  ['web-gemini-4-neon', 'Gemini 웹 Neon', 1], ['web-gemini-4-hydrogen', 'Gemini 웹 Hydrogen', 1],
   ['claude-opus-5-5', 'Claude Opus 5.5', 1], ['claude-sonnet-5-5', 'Claude Sonnet 5.5', 1],
   ['gpt-oss-120b-medium', 'GPT-OSS 120B (Medium)', 0],
 ];
@@ -81,7 +81,7 @@ function resetsIn(iso) {
 const ago = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? '방금 읽음' : `${m}분 전에 읽음`; };
 const section = { padding: '12px 16px', borderBottom: '1px solid var(--nim-border)', display: 'flex', flexDirection: 'column', gap: 6 };
 
-const WINDOW = { weekly: '주간', '5h': '5시간' };
+const WINDOW = { weekly: '주간', '5h': '5시간', web: '한도' };
 const ellipsis = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
 
 // One row per limit: label, bar, used %, reset time.
@@ -99,7 +99,7 @@ function Bar({ window, remaining, resetTime }) {
 // agy gives each model group a weekly and a 5-hour limit; the model list goes to a tooltip.
 function Group({ g }) {
   return h('div', { style: section },
-    h('strong', { title: g.models.trim(), style: ellipsis }, g.gemini ? 'Gemini' : 'Claude, GPT'),
+    h('strong', { title: g.models.trim(), style: ellipsis }, g.label ?? (g.gemini ? 'Gemini' : 'Claude, GPT')),
     g.buckets.map((b) => h(Bar, { key: b.window, ...b })));
 }
 
@@ -116,7 +116,7 @@ function UsageView({ call }) {
         usage && h('span', { style: { ...muted, fontSize: 12, marginLeft: 8 } }, `사용량, ${ago(usage.updatedAt)}`)),
       h('button', { type: 'button', onClick: load, disabled: loading, title: '새로 고침', 'aria-label': '새로 고침',
         style: { background: 'none', border: 'none', color: 'var(--nim-text-muted)', cursor: 'pointer', fontSize: 16 } }, loading ? '…' : '↻')),
-    error && h('p', { style: { ...muted, padding: '12px 16px' } }, error),
+    (error || usage?.error) && h('p', { style: { ...muted, padding: '12px 16px' } }, error || usage.error),
     // Side by side in the wide bottom panel, stacked in the narrow settings page.
     usage && h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))' } },
       usage.groups.map((g) => h(Group, { key: g.title, g }))));

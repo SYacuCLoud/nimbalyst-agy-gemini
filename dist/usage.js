@@ -54,3 +54,23 @@ export async function getUsage(logFile) {
   const [status, quota] = await Promise.all([rpc(port, 'GetUserStatus'), rpc(port, 'RetrieveUserQuotaSummary')]);
   return summarize(status, quota);
 }
+
+// Gemini web app (Pro subscription) quota from the local web server's GET /v1/usage (RPC qpEbW).
+export async function webGroups(base = process.env.GEMINI_WEB_URL || 'http://127.0.0.1:8091/v1') {
+  try {
+    const r = await fetch(`${base}/usage`, { signal: AbortSignal.timeout(20000) });
+    if (!r.ok) return [];
+    const { quotas = [] } = await r.json();
+    return quotas.filter((q) => typeof q.usedPercent === 'number').map((q) => ({
+      title: `Gemini 웹 앱 (${q.id})`, label: 'Gemini 웹 앱', models: `웹 앱 Pro 한도: ${q.remaining}/${q.total} 남음`, gemini: false, web: true,
+      buckets: [{ window: 'web', remaining: 1 - q.usedPercent / 100, resetTime: q.resetAt ? new Date(q.resetAt * 1000).toISOString() : undefined }],
+    }));
+  } catch { return []; } // web server not running: just no web group
+}
+
+/** agy usage (may fail when no agy is reachable) plus the web app group. */
+export async function withWeb(agyUsage) {
+  const [agy, web] = await Promise.all([agyUsage.then((u) => u, (e) => ({ error: e.message })), webGroups()]);
+  if (agy.error && !web.length) throw new Error(agy.error);
+  return { lowest: null, updatedAt: new Date().toISOString(), ...agy, groups: [...(agy.groups ?? []), ...web] };
+}

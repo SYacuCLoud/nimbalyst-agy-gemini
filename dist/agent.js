@@ -1,13 +1,16 @@
 // Backend module: runs `agy acp` and maps ACP session/update to Nimbalyst StreamChunks + raw rows.
 // Raw rows use the Claude Code shape because extension providers are read by ClaudeCodeRawParser.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, isAbsolute, sep } from 'node:path';
+import { exec } from 'node:child_process';
+import { promisify } from 'node:util';
+const execAsync = promisify(exec);
 import { createAcp } from './acp.js';
 import { applyModel } from './models.js';
 import { readEndpoint, startProxy } from './mcpProxy.js';
 import { ALLOWLIST } from './allowlist.js';
-import { getUsage } from './usage.js';
-import { isWebModel, webTurn } from './web.js';
+import { getUsage, withWeb } from './usage.js';
+import { isWebModel, webLoop } from './web.js';
 
 const READ_KINDS = new Set(['read', 'search', 'fetch', 'think']);
 // Last sentence of buildDevAgentSystemPrompt (runtime/src/ai/prompt.ts); the session directive follows it.
@@ -107,6 +110,55 @@ export async function activate(ctx) {
 
   // Backend tools. cancel_turn is also open to agents (send_prompt interrupt cannot stop agy turns); it exists because the host's stop button
   // never reaches extension providers (ProviderFactory.getProvider misses the extension-agent key).
+  // Web model tools: the host's tool-loop tools (dev file/command tools, or meta-agent tools) plus the
+  // same allowlisted Nimbalyst MCP tools agy gets, called in-process through the proxy.
+  // The host's devToolExecutor has no run_command (its built-in Gemini provider runs it itself), so do the same.
+  async function runCommand(cwd, command) {
+    command = typeof command === 'string' ? command.trim() : '';
+    if (!command) return 'Error: run_command requires a non-empty "command" string.';
+    const { stdout = '', stderr = '', code = 0, killed } = await execAsync(command, { cwd, timeout: 120000, maxBuffer: 10 * 1024 * 1024, windowsHide: true })
+      .catch((e) => e);
+    if (killed) return `$ ${command}\n[command timed out after 120s]`;
+    const body = [stdout && `stdout:\n${stdout}`, stderr && `stderr:\n${stderr}`].filter(Boolean).join('\n\n') || '(no output)';
+    return `$ ${command}\nexit code: ${code}\n\n${body}`.slice(0, 48000);
+  }
+
+  const webMcpTools = new Map(); // sessionId -> OpenAI tool defs
+  const sessionModels = new Map(); // sessionId -> model key from createSession
+  async function webTools(sessionId, workspacePath, hostTools = []) {
+    const hostNames = new Set(hostTools.map((t) => t.function?.name ?? t.name));
+    const { notice } = await mcpServersFor(sessionId, workspacePath);
+    if (notice) log.warn?.('[agy-acp] web tools:', notice);
+    if (proxy && !webMcpTools.has(sessionId)) {
+      const lists = await Promise.all(Object.keys(ALLOWLIST).map((srv) => proxy.call(sessionId, workspacePath, srv, 'tools/list', {})
+        .then((r) => (r?.tools ?? []).map((t) => ({ type: 'function', function: { name: `mcp__${srv}__${t.name}`, description: t.description, parameters: t.inputSchema } })),
+          (e) => { log.warn?.(`[agy-acp] web tools/list ${srv} failed`, e?.message); return []; })));
+      webMcpTools.set(sessionId, lists.flat());
+    }
+    const runTool = async (name, args) => {
+      const m = /^mcp__(.+?)__(.+)$/.exec(name);
+      if (m && proxy) {
+        const r = await proxy.call(sessionId, workspacePath, m[1], 'tools/call', { name: m[2], arguments: args });
+        const out = (r?.content ?? []).map((c) => c.text ?? JSON.stringify(c)).join('\n');
+        if (r?.isError) throw new Error(out);
+        return out || '(completed)';
+      }
+      if (!hostNames.has(name)) throw new Error(`Unknown tool: ${name}`);
+      if ((name === 'run_command' || name === 'write_file') && settings.read().permissionRule === 'read-only') throw new Error(`${name} is blocked by the read-only permission rule`);
+      if (name === 'run_command') return runCommand(workspacePath, args.command);
+      // Dev file tools only take workspace-relative paths; models often pass absolute ones.
+      if (typeof args.path === 'string' && workspacePath) {
+        const rel = relative(workspacePath, normPath(args.path).replace(/\//g, sep));
+        if (isAbsolute(args.path) && !rel.startsWith('..') && !isAbsolute(rel)) args = { ...args, path: rel.split(sep).join('/') || '.' };
+      }
+      // Dev tools (read_file, run_command, ...) need only workspace-files; the rest are meta-agent tools.
+      return hostTools.some((t) => t.function?.name === 'create_session')
+        ? ctx.services.toolExecutor({ sessionId, workspacePath, name, args })
+        : ctx.services.devToolExecutor({ name, args });
+    };
+    return { tools: [...hostTools, ...(webMcpTools.get(sessionId) ?? [])], runTool };
+  }
+
   const obj = (properties = {}, required = []) => ({ type: 'object', properties, required });
   try {
     await ctx.services.registerMcpTools?.([
@@ -118,7 +170,7 @@ export async function activate(ctx) {
 
   const logFile = join(dataDir, 'agy-acp.log');
   async function refreshUsage() {
-    const u = await getUsage(logFile);
+    const u = await withWeb(getUsage(logFile));
     // 배지는 가장 많이 쓴 Gemini 모델의 사용량(%)
     const pct = u.lowest == null ? null : Math.round((1 - u.lowest) * 100);
     await ctx.services.panels?.setGutterBadge('usage', pct, { tone: pct == null || pct <= 60 ? 'success' : pct <= 85 ? 'warning' : 'error' })
@@ -128,6 +180,9 @@ export async function activate(ctx) {
 
   const methods = {
     async createSession({ sessionId, workspacePath, model }) {
+      // The bridge passes the session model here, not to sendMessage.
+      if (model) sessionModels.set(sessionId, model);
+      if (isWebModel(model)) return; // web model: no agy session
       // Called every turn by the bridge; reuse the live agy session so the conversation continues.
       const a = await getAcp(workspacePath);
       let s = sessions.get(sessionId);
@@ -152,15 +207,31 @@ export async function activate(ctx) {
     },
 
     async *sendMessage({ sessionId, message, documentContext, workspacePath, systemPrompt, tools, model }, call) {
-      if (isWebModel(model)) { // Gemini web server: no agy process, text only
+      model ??= sessionModels.get(sessionId);
+      if (isWebModel(model)) { // Gemini web server: no agy process; we run the host's tools ourselves
         await logRaw(sessionId, 'inbound', { prompt: message }, { role: 'user' });
-        const all = webHistory.read(), history = all[sessionId] ?? [];
+        const all = webHistory.read();
+        const messages = [...(all[sessionId] ?? [])];
+        if (!messages.length && systemPrompt) messages.push({ role: 'system', content: systemPrompt });
+        messages.push({ role: 'user', content: documentNote(documentContext) + message });
+        let text = '';
         try {
-          const { text, label } = await webTurn({ history, message: documentNote(documentContext) + message, model, signal: call?.signal });
-          all[sessionId] = history; webHistory.write(all);
-          await logRaw(sessionId, 'outbound', { type: 'assistant', message: { content: [{ type: 'text', text }] } }, { role: 'assistant', label });
-          yield { type: 'text', content: text };
-          yield { type: 'complete', content: text, isComplete: true };
+          const { tools: wt, runTool } = await webTools(sessionId, workspacePath, tools);
+          for await (const ev of webLoop({ messages, model, tools: wt, runTool, signal: call?.signal })) {
+            if (ev.type === 'text') {
+              text += (text ? '\n\n' : '') + ev.text;
+              await logRaw(sessionId, 'outbound', { type: 'assistant', message: { content: [{ type: 'text', text: ev.text }] } }, { role: 'assistant', label: ev.label });
+              yield { type: 'text', content: ev.text };
+            } else if (ev.type === 'tool') {
+              await logRaw(sessionId, 'outbound', { type: 'assistant', message: { content: [{ type: 'tool_use', id: ev.call.id, name: ev.call.name, input: ev.call.arguments }] } }, { role: 'assistant' });
+              yield { type: 'tool_call', toolCall: ev.call };
+            } else {
+              await logRaw(sessionId, 'outbound', { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: ev.call.id, content: ev.result, is_error: ev.isError }] } }, { role: 'tool' });
+              yield { type: 'tool_call', toolCall: { ...ev.call, result: ev.result } };
+            }
+          }
+          all[sessionId] = messages; webHistory.write(all);
+          yield { type: 'complete', content: text || '(no model response)', isComplete: true };
         } catch (e) { yield { type: 'error', error: e.message }; }
         return;
       }
