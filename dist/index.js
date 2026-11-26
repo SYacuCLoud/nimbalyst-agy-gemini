@@ -107,7 +107,9 @@ function UsageView({ call }) {
   const [{ usage, error, loading }, setState] = useState({ loading: true });
   const load = () => {
     setState((s) => ({ ...s, loading: true }));
-    call('get_usage').then((u) => setState({ usage: parse(u) }), (e) => setState({ error: e?.message ?? String(e) }));
+    // Show the last value at once; the fresh fetch can take seconds when agy has to boot.
+    call('get_cached_usage').then((u) => { u = parse(u); if (u) setState((s) => (s.loading ? { usage: s.usage ?? u, loading: true } : s)); }, () => {});
+    call('get_usage').then((u) => setState({ usage: parse(u) }), (e) => setState((s) => ({ usage: s.usage, error: e?.message ?? String(e) })));
   };
   useEffect(load, []);
   return h('div', { style: { display: 'flex', flexDirection: 'column', fontSize: 13, color: 'var(--nim-text)' } },
