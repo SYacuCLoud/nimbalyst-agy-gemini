@@ -10,7 +10,7 @@ const FAMILIES = [
   ['gemini-4-hydrogen', 'Gemini 4 Hydrogen', 1], ['gemini-3.8-flash', 'Gemini 3.8 Flash', 1],
   ['gemini-pro-orchestrator-neon', 'Orchestrator (Neon)', 0], ['gemini-pro-orchestrator', 'Orchestrator (Carbon)', 0],
   ['gemini-pro-orchestrator-argon', 'Orchestrator (Argon)', 0],
-  ['web-gemini-4-neon', 'Gemini 웹 Neon', 1], ['web-gemini-4-hydrogen', 'Gemini 웹 Hydrogen', 1],
+  ['web-gemini-4-neon', 'Gemini 웹 Neon (도구 없음)', 1], ['web-gemini-4-hydrogen', 'Gemini 웹 Hydrogen (도구 없음)', 1],
   ['claude-opus-5-5', 'Claude Opus 5.5', 1], ['claude-sonnet-5-5', 'Claude Sonnet 5.5', 1],
   ['gpt-oss-120b-medium', 'GPT-OSS 120B (Medium)', 0],
 ];

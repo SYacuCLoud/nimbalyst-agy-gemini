@@ -63,27 +63,27 @@
           },
           {
             "id": "antigravity-gemini:web-gemini-4-neon@high",
-            "name": "Gemini 웹 Neon (High)"
+            "name": "Gemini 웹 Neon (도구 없음) (High)"
           },
           {
             "id": "antigravity-gemini:web-gemini-4-neon@medium",
-            "name": "Gemini 웹 Neon (Medium)"
+            "name": "Gemini 웹 Neon (도구 없음) (Medium)"
           },
           {
             "id": "antigravity-gemini:web-gemini-4-neon@low",
-            "name": "Gemini 웹 Neon (Low)"
+            "name": "Gemini 웹 Neon (도구 없음) (Low)"
           },
           {
             "id": "antigravity-gemini:web-gemini-4-hydrogen@high",
-            "name": "Gemini 웹 Hydrogen (High)"
+            "name": "Gemini 웹 Hydrogen (도구 없음) (High)"
           },
           {
             "id": "antigravity-gemini:web-gemini-4-hydrogen@medium",
-            "name": "Gemini 웹 Hydrogen (Medium)"
+            "name": "Gemini 웹 Hydrogen (도구 없음) (Medium)"
           },
           {
             "id": "antigravity-gemini:web-gemini-4-hydrogen@low",
-            "name": "Gemini 웹 Hydrogen (Low)"
+            "name": "Gemini 웹 Hydrogen (도구 없음) (Low)"
           },
           {
             "id": "antigravity-gemini:gpt-oss-120b-medium",
