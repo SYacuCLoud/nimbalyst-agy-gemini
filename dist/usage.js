@@ -1,7 +1,9 @@
 // Quota/credits from agy's embedded language server (GetUserStatus). Its HTTPS port is only
 // published in the `--cli_log_file` log, so read the newest port line there.
 import https from 'node:https';
-import { readFileSync } from 'node:fs';
+import { readFileSync, openSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { join } from 'node:path';
 
 export function portFromLog(text) {
   const m = [...String(text).matchAll(/Language server listening on random port at (\d+) for HTTPS\b/g)].pop();
@@ -55,6 +57,22 @@ export async function getUsage(logFile) {
   return summarize(status, quota);
 }
 
+// The server lives in a Nimbalyst Runs target, which does not start with Nimbalyst, so start it here when it is down.
+const WEB_SERVER = 'C:/_PLM/scripts/gemini-web/server.py';
+let lastStart = 0;
+export function startWebServer(now = Date.now()) {
+  if (now - lastStart < 120000) return false; // server needs a few seconds to listen; don't stack starts
+  lastStart = now;
+  try {
+    const log = openSync(join(process.env.LOCALAPPDATA || '.', 'gemini-web', 'server.log'), 'a');
+    const p = spawn('uv', ['run', '--python', '3.13', '--no-project', 'python', '-I', WEB_SERVER, '--port', '8091'],
+      { detached: true, windowsHide: true, stdio: ['ignore', log, log] });
+    p.on('error', () => {}); // uv missing: stay without web group
+    p.unref();
+    return true;
+  } catch { return false; }
+}
+
 // Gemini web app (Pro subscription) quota from the local web server's GET /v1/usage (RPC qpEbW).
 export async function webGroups(base = process.env.GEMINI_WEB_URL || 'http://127.0.0.1:8091/v1') {
   try {
@@ -65,7 +83,10 @@ export async function webGroups(base = process.env.GEMINI_WEB_URL || 'http://127
       title: `Gemini 웹 앱 (${q.id})`, label: 'Gemini 웹 앱', models: `웹 앱 Pro 한도: ${q.remaining}/${q.total} 남음`, gemini: false, web: true,
       buckets: [{ window: 'web', remaining: 1 - q.usedPercent / 100, resetTime: q.resetAt ? new Date(q.resetAt * 1000).toISOString() : undefined }],
     }));
-  } catch { return []; } // web server not running: just no web group
+  } catch (e) {
+    if (e?.cause?.code === 'ECONNREFUSED' && !process.env.GEMINI_WEB_URL) startWebServer();
+    return []; // web server not running yet: no web group this round
+  }
 }
 
 /** agy usage (may fail when no agy is reachable) plus the web app group. */
