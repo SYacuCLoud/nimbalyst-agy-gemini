@@ -30,12 +30,64 @@
             "name": "Gemini 4 Neon (Low)"
           },
           {
+            "id": "antigravity-gemini:gemini-4-argon@high",
+            "name": "Gemini 4 Argon (High)"
+          },
+          {
+            "id": "antigravity-gemini:gemini-4-argon@medium",
+            "name": "Gemini 4 Argon (Medium)"
+          },
+          {
+            "id": "antigravity-gemini:gemini-4-argon@low",
+            "name": "Gemini 4 Argon (Low)"
+          },
+          {
+            "id": "antigravity-gemini:gemini-4-hydrogen@high",
+            "name": "Gemini 4 Hydrogen (High)"
+          },
+          {
+            "id": "antigravity-gemini:gemini-4-hydrogen@medium",
+            "name": "Gemini 4 Hydrogen (Medium)"
+          },
+          {
+            "id": "antigravity-gemini:gemini-4-hydrogen@low",
+            "name": "Gemini 4 Hydrogen (Low)"
+          },
+          {
+            "id": "antigravity-gemini:gemini-pro-orchestrator-neon",
+            "name": "Orchestrator (Neon)"
+          },
+          {
             "id": "antigravity-gemini:gemini-pro-orchestrator-argon",
             "name": "Orchestrator (Argon)"
           },
           {
-            "id": "antigravity-gemini:claude-sonnet-5-5@low",
-            "name": "Claude Sonnet 5.5 (Low)"
+            "id": "antigravity-gemini:web-gemini-4-neon@high",
+            "name": "Gemini 웹 Neon (글만) (High)"
+          },
+          {
+            "id": "antigravity-gemini:web-gemini-4-neon@medium",
+            "name": "Gemini 웹 Neon (글만) (Medium)"
+          },
+          {
+            "id": "antigravity-gemini:web-gemini-4-neon@low",
+            "name": "Gemini 웹 Neon (글만) (Low)"
+          },
+          {
+            "id": "antigravity-gemini:web-gemini-4-hydrogen@high",
+            "name": "Gemini 웹 Hydrogen (글만) (High)"
+          },
+          {
+            "id": "antigravity-gemini:web-gemini-4-hydrogen@medium",
+            "name": "Gemini 웹 Hydrogen (글만) (Medium)"
+          },
+          {
+            "id": "antigravity-gemini:web-gemini-4-hydrogen@low",
+            "name": "Gemini 웹 Hydrogen (글만) (Low)"
+          },
+          {
+            "id": "antigravity-gemini:gpt-oss-120b-medium",
+            "name": "GPT-OSS 120B (Medium)"
           }
         ],
         "supportsResume": true,

@@ -7,6 +7,7 @@ import { applyModel } from './models.js';
 import { readEndpoint, startProxy } from './mcpProxy.js';
 import { ALLOWLIST } from './allowlist.js';
 import { getUsage } from './usage.js';
+import { isWebModel, webTurn } from './web.js';
 
 const READ_KINDS = new Set(['read', 'search', 'fetch', 'think']);
 // Last sentence of buildDevAgentSystemPrompt (runtime/src/ai/prompt.ts); the session directive follows it.
@@ -81,6 +82,7 @@ export async function activate(ctx) {
   }
 
   let acp = null;
+  const webHistory = jsonFile(join(dataDir, 'web-history.json'), {}); // nimbalyst sessionId -> OpenAI messages (web models only)
   const sessions = new Map(); // nimbalyst sessionId -> { acpId, preambleSent, configOptions, notice }
   async function getAcp(cwd) {
     if (!acp || acp.isDead()) { acp = createAcp({ cwd, log, onRequest, logFile }); sessions.clear(); }
@@ -150,6 +152,18 @@ export async function activate(ctx) {
     },
 
     async *sendMessage({ sessionId, message, documentContext, workspacePath, systemPrompt, tools, model }, call) {
+      if (isWebModel(model)) { // Gemini web server: no agy process, text only
+        await logRaw(sessionId, 'inbound', { prompt: message }, { role: 'user' });
+        const all = webHistory.read(), history = all[sessionId] ?? [];
+        try {
+          const { text, label } = await webTurn({ history, message: documentNote(documentContext) + message, model, signal: call?.signal });
+          all[sessionId] = history; webHistory.write(all);
+          await logRaw(sessionId, 'outbound', { type: 'assistant', message: { content: [{ type: 'text', text }] } }, { role: 'assistant', label });
+          yield { type: 'text', content: text };
+          yield { type: 'complete', content: text, isComplete: true };
+        } catch (e) { yield { type: 'error', error: e.message }; }
+        return;
+      }
       if (!sessions.has(sessionId)) await methods.createSession({ sessionId, workspacePath, model });
       const s = sessions.get(sessionId);
       const a = await getAcp(workspacePath);
