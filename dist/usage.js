@@ -59,13 +59,13 @@ export async function getUsage(logFile) {
 }
 
 // About half of agy's language servers get a blank Gemini quota from the backend (100% left, windows
-// starting now) and keep it for their lifetime. Within one window `remaining` only goes down, so a
-// rise before the previous reset time is that blank answer: keep the previous bucket.
+// starting now) and keep it for their lifetime. Only an untouched 1 before the previous reset time is
+// that blank answer; any other rise is a real early reset (seen 2026-11-27: 0.02 -> 0.992), so take it.
 export function keepLower(prev, next, now = Date.now()) {
   const old = new Map((prev?.groups ?? []).flatMap((g) => g.buckets.map((b) => [`${g.title}|${b.window}`, b])));
   return { ...next, groups: next.groups.map((g) => ({ ...g, buckets: g.buckets.map((b) => {
     const p = old.get(`${g.title}|${b.window}`);
-    return p && Date.parse(p.resetTime) > now && p.remaining < b.remaining ? p : b;
+    return p && Date.parse(p.resetTime) > now && p.remaining < b.remaining && b.remaining >= 1 ? p : b;
   }) })) };
 }
 
@@ -103,7 +103,8 @@ export function startWebServer(now = Date.now()) {
   lastStart = now;
   try {
     const log = openSync(join(process.env.LOCALAPPDATA || '.', 'gemini-web', 'server.log'), 'a');
-    const p = spawn('uv', ['run', '--python', '3.13', '--no-project', 'python', '-I', WEB_SERVER, '--port', '8091'],
+    // pythonw: python.exe would open its own console window, since detached uv has none to hand down
+    const p = spawn('uv', ['run', '--python', '3.13', '--no-project', 'pythonw', '-I', WEB_SERVER, '--port', '8091'],
       { detached: true, windowsHide: true, stdio: ['ignore', log, log] });
     p.on('error', () => {}); // uv missing: stay without web group
     p.unref();

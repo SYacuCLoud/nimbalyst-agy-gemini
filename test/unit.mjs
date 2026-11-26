@@ -100,6 +100,7 @@ const b0 = (x) => x.groups[0].buckets[0];
 assert.equal(b0(keepLower(grp(0.02, '2026-11-30T00:00:00Z'), grp(1, '2026-12-03T00:00:00Z'), Date.parse('2026-11-26T00:00:00Z'))).remaining, 0.02); // blank answer
 assert.equal(b0(keepLower(grp(0.02, '2026-11-30T00:00:00Z'), grp(1, '2026-12-07T00:00:00Z'), Date.parse('2026-12-01T00:00:00Z'))).remaining, 1); // window reset
 assert.equal(b0(keepLower(grp(0.5, '2026-11-30T00:00:00Z'), grp(0.4, 'x'), Date.parse('2026-11-26T00:00:00Z'))).remaining, 0.4); // real use
+assert.equal(b0(keepLower(grp(0.02, '2026-11-30T00:00:00Z'), grp(0.992, '2026-12-03T00:00:00Z'), Date.parse('2026-11-27T00:00:00Z'))).remaining, 0.992); // early reset, already used
 assert.equal(b0(keepLower(null, grp(1, 'x'))).remaining, 1);
 console.log('usage unit OK');
 
