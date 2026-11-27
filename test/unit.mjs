@@ -94,6 +94,9 @@ const u = summarize({ userStatus: { planStatus: { planInfo: { planName: 'Pro', m
 assert.equal(u.plan, 'Pro'); assert.equal(u.lowest, 0); assert.equal(u.groups.length, 2);
 assert.equal(u.groups[0].models, 'Gemini 4 Neon, Orchestrator (Neon)'); assert.equal(u.groups[1].gemini, false);
 assert.deepEqual(u.promptCredits, { available: 500, monthly: 50000 });
+// gutter badge uses Gemini's 5h bucket even when weekly usage is higher; falls back to weekly if 5h is absent
+assert.equal(summarize({}, { response: { groups: [{ displayName: 'Gemini Models', buckets: [{ window: 'weekly', remainingFraction: 0.66 }, { window: '5h', remainingFraction: 0.75 }] }] } }).lowest, 0.75);
+assert.equal(summarize({}, { response: { groups: [{ displayName: 'Gemini Models', buckets: [{ window: 'weekly', remainingFraction: 0.66 }] }] } }).lowest, 0.66);
 const { keepLower } = await import('../dist/usage.js');
 const grp = (remaining, resetTime) => ({ groups: [{ title: 'G', buckets: [{ window: 'weekly', remaining, resetTime }] }] });
 const b0 = (x) => x.groups[0].buckets[0];

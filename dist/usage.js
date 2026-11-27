@@ -29,7 +29,15 @@ function rpc(port, method) {
 
 // GetUserStatus has plan/credits but only a stale weekly fraction per model; the live weekly and
 // 5-hour buckets (what `agy` /usage shows) come from RetrieveUserQuotaSummary.
-/** `lowest` is the smallest remaining fraction among the Gemini group's buckets. */
+/** Remaining fraction for the gutter badge: Gemini's 5-hour bucket (falls back to any Gemini bucket if missing). */
+function badgeRemaining(groups) {
+  const gem = (groups ?? []).filter((g) => g.gemini).flatMap((g) => g.buckets);
+  const short = gem.filter((b) => b.window === '5h');
+  const pool = short.length ? short : gem;
+  return pool.length ? Math.min(...pool.map((b) => b.remaining)) : null;
+}
+
+/** `lowest` is the remaining fraction for the gutter badge (Gemini 5-hour bucket). */
 export function summarize(status, quota) {
   const u = status?.userStatus ?? status ?? {};
   const plan = u.planStatus ?? {};
@@ -39,13 +47,12 @@ export function summarize(status, quota) {
     gemini: !/^(Claude|GPT)/i.test(g.displayName ?? ''), // agy's Orchestrator is in the Gemini group
     buckets: (g.buckets ?? []).map((b) => ({ window: b.window, remaining: b.remainingFraction ?? 0, resetTime: b.resetTime })), // proto JSON drops 0
   }));
-  const gem = groups.filter((g) => g.gemini).flatMap((g) => g.buckets);
   return {
     plan: plan.planInfo?.planName,
     promptCredits: { available: plan.availablePromptCredits, monthly: plan.planInfo?.monthlyPromptCredits },
     flowCredits: { available: plan.availableFlowCredits, monthly: plan.planInfo?.monthlyFlowCredits },
     groups,
-    lowest: gem.length ? Math.min(...gem.map((b) => b.remaining)) : null,
+    lowest: badgeRemaining(groups),
     updatedAt: new Date().toISOString(),
   };
 }
@@ -74,8 +81,7 @@ export async function freshUsage({ dataDir, cwd, log }) {
   let prev = null;
   try { prev = JSON.parse(readFileSync(last, 'utf8')); } catch { /* first run */ }
   const u = keepLower(prev, await agyUsage({ dataDir, cwd, log }));
-  const gem = u.groups.filter((g) => g.gemini).flatMap((g) => g.buckets);
-  u.lowest = gem.length ? Math.min(...gem.map((b) => b.remaining)) : null;
+  u.lowest = badgeRemaining(u.groups);
   try { writeFileSync(last, JSON.stringify(u)); } catch { /* best effort */ }
   return u;
 }
