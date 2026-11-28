@@ -45,14 +45,34 @@ const callTool = (name, args = {}, workspacePath) =>
 
 let offStateEvents = null;
 
+// The host's logRaw broker never emits transcript:event, so mid-turn rows stay hidden until the turn ends.
+// transcript:get-tail-messages runs the host's ensureUpToDate, which parses new rows and emits transcript:event.
+const running = new Map(); // sessionId -> workspacePath
+let pollTimer = null;
+async function showUnseen(workspacePath) {
+  const r = await callTool('take_unseen', {}, workspacePath).catch(() => null);
+  for (const id of parse(r)?.sessionIds ?? []) await api().invoke('transcript:get-tail-messages', id, 1).catch(() => {});
+}
+function trackTurn(ev) {
+  if (ev.type === 'session:started') running.set(ev.sessionId, ev.workspacePath);
+  else if (['session:completed', 'session:error', 'session:interrupted'].includes(ev.type)) running.delete(ev.sessionId);
+  else return;
+  if (running.size && !pollTimer) {
+    pollTimer = setInterval(() => showUnseen([...running.values()][0]), 1000);
+  } else if (!running.size && pollTimer) {
+    clearInterval(pollTimer); pollTimer = null;
+  }
+}
+
 export async function activate() {
   const a = api();
   if (!a) return;
-  // The host's stop button never reaches extension providers, so forward every interrupt to the backend.
-  // cancel_turn is a no-op for sessions this extension does not run.
   offStateEvents = a.on?.('ai-session-state:event', (ev) => {
-    if (ev?.type !== 'session:interrupted' || !ev.sessionId) return;
-    callTool('cancel_turn', { sessionId: ev.sessionId }, ev.workspacePath).catch(() => {});
+    if (!ev?.sessionId) return;
+    trackTurn(ev);
+    // The host's stop button never reaches extension providers, so forward every interrupt to the backend.
+    // cancel_turn is a no-op for sessions this extension does not run.
+    if (ev.type === 'session:interrupted') callTool('cancel_turn', { sessionId: ev.sessionId }, ev.workspacePath).catch(() => {});
   });
   // Turn the provider on once so it shows in the model picker (user opt-out wins).
   // Models added in a later version are switched on once; `offered` keeps ones the user turned off from coming back.
@@ -66,7 +86,7 @@ export async function activate() {
   await syncManifest(models).catch((e) => console.warn('[agy-gemini] manifest sync failed', e));
 }
 
-export async function deactivate() { offStateEvents?.(); offStateEvents = null; }
+export async function deactivate() { offStateEvents?.(); offStateEvents = null; clearInterval(pollTimer); pollTimer = null; running.clear(); }
 
 const muted = { color: 'var(--nim-text-muted)', margin: 0 };
 const parse = (v) => (typeof v === 'string' ? JSON.parse(v) : v);

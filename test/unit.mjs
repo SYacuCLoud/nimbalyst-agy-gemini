@@ -38,6 +38,7 @@ const pfui = compactTool({
 });
 assert.match(pfui.description, /^Ask the user .* ARRAY OF OBJECTS/);
 assert.ok(!/Field types/.test(pfui.description));
+assert.equal(compactTool({ name: 'a2ui-panel_show', description: 'Show UI. Example: [..].', inputSchema: {} }).description, 'Show UI. Example: [..].');
 assert.deepEqual(pfui.inputSchema, { type: 'object', required: ['fields'], properties: { fields: { type: 'array', items: { type: 'object', properties: { type: { type: 'string', enum: ['a', 'b'] }, description: { type: 'string' } } } } } });
 assert.equal(compactTool({ name: 'x', description: 'One. Two.', inputSchema: {} }).description, 'One.');
 

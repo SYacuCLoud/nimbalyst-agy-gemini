@@ -65,9 +65,12 @@ export async function activate(ctx) {
   mkdirSync(dataDir, { recursive: true });
   const sessionStore = jsonFile(join(dataDir, 'sessions.json'), {}); // nimbalyst sessionId -> acp sessionId
   const settings = jsonFile(join(dataDir, 'settings.json'), {});
+  // The host's logRaw broker stores rows without updating the transcript, so the renderer half
+  // (index.js) takes these ids and asks the host to re-read them while the turn runs.
+  const unseen = new Set();
   const logRaw = (sid, dir, obj, meta) =>
     ctx.services.logRaw(sid, dir, typeof obj === 'string' ? obj : JSON.stringify(obj), { timestamp: Date.now(), ...meta })
-      .catch((e) => log.warn?.('[agy-acp] logRaw failed', e));
+      .then(() => { unseen.add(sid); }, (e) => log.warn?.('[agy-acp] logRaw failed', e));
 
   function onRequest(method, params) {
     if (method !== 'session/request_permission') return undefined;
@@ -114,6 +117,7 @@ export async function activate(ctx) {
     await ctx.services.registerMcpTools?.([
       { name: 'cancel_turn', description: 'Stop the running turn of an Antigravity (agy) session, like the stop button. Send queued prompts first with send_prompt; they start right after. No-op for sessions this extension does not run.', inputSchema: obj({ sessionId: { type: 'string' } }, ['sessionId']) },
       { name: 'get_settings', description: 'Extension settings.', panelOnly: true, inputSchema: obj() },
+      { name: 'take_unseen', description: 'Session ids with messages logged since the last call.', panelOnly: true, inputSchema: obj() },
       { name: 'set_settings', description: 'Update extension settings.', panelOnly: true, inputSchema: obj({ permissionRule: { type: 'string', enum: ['allow-all', 'read-only'] } }) },
     ]);
   } catch (e) { log.warn?.('[agy-acp] registerMcpTools failed; stop button and settings will not work', e?.message); }
@@ -258,6 +262,7 @@ export async function activate(ctx) {
     async destroy({ sessionId }) { sessions.delete(sessionId); },
 
     async cancel_turn({ sessionId }) { await methods.abort({ sessionId }); return { ok: true }; },
+    async take_unseen() { const sessionIds = [...unseen]; unseen.clear(); return { sessionIds }; },
     async get_settings() { return { permissionRule: 'allow-all', ...settings.read() }; },
     async set_settings(patch) {
       const next = { ...settings.read() };

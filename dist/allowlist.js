@@ -21,6 +21,7 @@ export const ALLOWLIST = {
   // agy drops tools whose mcp_<server>_<hash>_<tool> name exceeds 64 chars, so keep server keys short.
   'session-tools': ['session-tools_delete_session', 'session-tools_tracker_delete'],
   'nimbalyst-agy-gemini': ['agy-gemini_cancel_turn'],
+  'nimbalyst-a2ui-panel': ['a2ui-panel_show'],
 };
 
 // Tools whose first sentence is not enough: keep the sentence carrying the constraint agents get wrong.
@@ -28,6 +29,8 @@ const KEEP_SENTENCE = {
   PromptForUserInput: /ARRAY OF OBJECTS/,
   display_to_user: /ABSOLUTE path/,
 };
+// Tools whose whole description is the message format; agents cannot call them from one sentence.
+const KEEP_WHOLE = new Set(['a2ui-panel_show']);
 
 const sentences = (s) => String(s ?? '').split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
 
@@ -52,5 +55,6 @@ export function compactTool(tool) {
   const re = KEEP_SENTENCE[tool.name];
   const extra = re && all.find((s) => re.test(s));
   if (extra && extra !== all[0]) keep.push(extra);
-  return { ...tool, description: keep.filter(Boolean).join(' '), inputSchema: stripDescriptions(tool.inputSchema) };
+  const description = KEEP_WHOLE.has(tool.name) ? tool.description : keep.filter(Boolean).join(' ');
+  return { ...tool, description, inputSchema: stripDescriptions(tool.inputSchema) };
 }
