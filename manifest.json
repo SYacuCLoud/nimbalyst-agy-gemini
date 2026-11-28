@@ -30,6 +30,18 @@
             "name": "Gemini 4 Neon (Low)"
           },
           {
+            "id": "antigravity-gemini:gemini-4-carbon@high",
+            "name": "Gemini 4 Carbon (High)"
+          },
+          {
+            "id": "antigravity-gemini:gemini-4-carbon@medium",
+            "name": "Gemini 4 Carbon (Medium)"
+          },
+          {
+            "id": "antigravity-gemini:gemini-4-carbon@low",
+            "name": "Gemini 4 Carbon (Low)"
+          },
+          {
             "id": "antigravity-gemini:gemini-4-argon@high",
             "name": "Gemini 4 Argon (High)"
           },
@@ -56,6 +68,10 @@
           {
             "id": "antigravity-gemini:gemini-pro-orchestrator-neon",
             "name": "Orchestrator (Neon)"
+          },
+          {
+            "id": "antigravity-gemini:gemini-pro-orchestrator",
+            "name": "Orchestrator (Carbon)"
           },
           {
             "id": "antigravity-gemini:gemini-pro-orchestrator-argon",
